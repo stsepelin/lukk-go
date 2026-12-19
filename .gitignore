@@ -1,0 +1,6 @@
+.env
+*.sqlite*
+*.pem
+/lukk
+/coverage.out
+.DS_Store

@@ -1,0 +1,27 @@
+name: Go backend
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+      - name: Check formatting, dependencies and build
+        run: |
+          test -z "$(gofmt -l .)"
+          go mod verify
+          go mod tidy -diff
+          go vet -tags 'integration conformance' ./...
+          go build ./...
+      - name: Enforce full statement coverage with SQLite, PostgreSQL, MySQL and MariaDB
+        run: scripts/databases.sh --mariadb --coverage
+      - name: Check policy mutations
+        run: go run scripts/mutation.go

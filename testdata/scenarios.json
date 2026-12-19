@@ -1,0 +1,838 @@
+{
+  "guests": [
+    {"path": "jwks", "method": "GET"},
+    {"path": "session/claim"},
+    {"path": "sessions", "method": "DELETE"},
+    {"path": "sessions/others", "method": "DELETE"},
+    {"path": "confirm-password"},
+    {"path": "password"},
+    {"path": "account/export", "method": "GET"},
+    {"path": "account", "method": "DELETE"},
+    {"path": "email/verification-notification"},
+    {"path": "two-factor"},
+    {"path": "two-factor/confirm"},
+    {"path": "two-factor/recovery-codes", "method": "GET"},
+    {"path": "two-factor/recovery-codes", "method": "POST"},
+    {"path": "two-factor", "method": "DELETE"},
+    {"path": "passkeys", "method": "GET"},
+    {"path": "passkeys/registration-options"},
+    {"path": "passkeys"},
+    {"path": "passkeys/missing", "method": "DELETE"},
+    {"path": "confirm-passkey/options"},
+    {"path": "confirm-passkey"},
+    {"path": "logout"}
+  ],
+  "validation": [
+    {"path": "login", "body": {}},
+    {"path": "register", "body": {}},
+    {"path": "refresh", "body": {}},
+    {"path": "forgot-password", "body": {}},
+    {"path": "reset-password", "body": {}},
+    {"path": "two-factor-challenge", "body": {}},
+    {"path": "passkeys/login", "body": {}},
+    {"path": "login", "body": {"email": 123, "password": 123}},
+    {"path": "register", "body": {"name": "User", "email": "bad", "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "wrong"}},
+    {"path": "login", "body": {"email": "user​@example.com", "password": "password"}},
+    {"path": "reset-password", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password", "token": "missing"}},
+    {"path": "email/verify/1/invalid", "method": "GET"}
+  ],
+  "rotation": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "refresh", "refresh": "a", "save": "b"},
+    {"path": "refresh", "refresh": "a", "save": "c"},
+    {"path": "session/claim", "access": "b"},
+    {"path": "logout", "refresh": "b"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "refresh", "refresh": "c"},
+    {"path": "logout", "refresh": "c"}
+  ],
+  "logout": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "b"},
+    {"path": "logout", "access": "a", "refresh": "b"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "session/claim", "access": "b"},
+    {"path": "refresh", "refresh": "a"},
+    {"path": "refresh", "refresh": "b"},
+    {"path": "logout", "access": "a"}
+  ],
+  "sessions": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "b"},
+    {"path": "sessions/others", "method": "DELETE", "access": "a"},
+    {"path": "session/claim", "access": "b"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "sessions", "method": "DELETE", "access": "a"},
+    {"path": "session/claim", "access": "a"}
+  ],
+  "password": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "b"},
+    {"path": "password", "access": "a", "body": {}},
+    {"path": "password", "access": "a", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password", "current_password": "password"}},
+    {"path": "session/claim", "access": "b"},
+    {"path": "password", "access": "a", "body": {"current_password": "wrong", "password": "changed1", "password_confirmation": "changed1"}},
+    {"path": "password", "access": "a", "body": {"current_password": "password", "password": "changed1", "password_confirmation": "changed1"}},
+    {"path": "session/claim", "access": "b"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "changed1"}}
+  ],
+  "account": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "b"},
+    {"path": "account/export", "method": "GET", "access": "a"},
+    {"path": "confirm-password", "access": "a", "body": {"password": "bad"}},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "account/export", "method": "GET", "access": "b", "proof": "c"},
+    {"path": "account/export", "method": "GET", "access": "a", "proof": "c"},
+    {"path": "account", "method": "DELETE", "access": "a", "proof": "c"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "refresh", "refresh": "b"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}}
+  ],
+  "notifications": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}},
+    {"path": "email/verification-notification", "access": "a"},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}},
+    {"path": "forgot-password", "body": {"email": "nobody@example.com"}},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}}
+  ],
+  "otp": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "two-factor/recovery-codes", "method": "GET", "access": "a"},
+    {"path": "two-factor", "access": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "two-factor", "access": "a", "proof": "c"},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "body": {"code": "bad"}},
+    {"path": "two-factor/recovery-codes", "access": "a", "proof": "c"},
+    {"path": "two-factor", "method": "DELETE", "access": "a", "proof": "c"},
+    {"path": "two-factor-challenge", "body": {"challenge_token": "expired", "code": "123456"}}
+  ],
+  "passkeys": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "passkeys", "method": "GET", "access": "a"},
+    {"path": "passkeys/login-options"},
+    {"path": "confirm-passkey/options", "access": "a"},
+    {"path": "passkeys/registration-options", "access": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "passkeys/registration-options", "access": "a", "proof": "c"},
+    {"path": "passkeys", "access": "a", "proof": "c"},
+    {"path": "passkeys/missing", "method": "DELETE", "access": "a", "proof": "c"},
+    {"path": "confirm-passkey", "access": "a"}
+  ],
+  "throttle": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "b"}
+  ],
+  "reset": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "b"},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "account/export", "method": "GET", "access": "a", "proof": "c"},
+    {"path": "reset-password", "body": {"email": "user@example.com", "current_password": "password", "password": "changed1", "password_confirmation": "changed1"}, "reset": true},
+    {"path": "reset-password", "body": {"email": "user@example.com", "current_password": "password", "password": "changed1", "password_confirmation": "changed1"}, "reset": true},
+    {"path": "session/claim", "access": "a"},
+    {"path": "refresh", "refresh": "b"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "changed1"}}
+  ],
+  "recovery": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "two-factor", "access": "a", "proof": "c", "save": "enrollment"},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "otp": true},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "challenge"},
+    {"path": "two-factor-challenge", "challenge": "challenge", "recovery": "enrollment", "save": "second"},
+    {"path": "two-factor/recovery-codes", "method": "GET", "access": "second"},
+    {"path": "two-factor-challenge", "challenge": "challenge", "recovery": "enrollment"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "again"},
+    {"path": "two-factor-challenge", "challenge": "again", "recovery": "enrollment"}
+  ],
+  "blocked": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}}
+  ],
+  "registerOnly": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}}
+  ],
+  "malformed": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "access": "a", "body": {"password": 123}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "a\u0000b"}},
+    {"path": "login", "body": {"email": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "password": "password"}},
+    {"path": "register", "body": {"name": "", "email": "bad", "password": 7, "password_confirmation": "password"}},
+    {"path": "two-factor-challenge", "body": {"code": "bad", "recovery_code": "bad"}},
+    {"path": "passkeys/login", "body": {"ceremony_id": "bad", "credential": {"id": 42}}},
+    {"path": "reset-password", "body": {"email": "bad", "token": 1, "password": "bad"}},
+    {"path": "password", "access": "a", "body": {"password": "short", "current_password": 1}}
+  ],
+  "limits": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "access": "a", "body": {"password": "wrong"}},
+    {"path": "confirm-password", "access": "a", "body": {"password": "wrong"}},
+    {"path": "confirm-password", "access": "a", "body": {"password": "wrong"}},
+    {"path": "confirm-password", "access": "a", "body": {"password": "wrong"}},
+    {"path": "confirm-password", "access": "a", "body": {"password": "wrong"}},
+    {"path": "confirm-password", "access": "a", "body": {"password": "wrong"}},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}},
+    {"path": "reset-password", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password", "token": "missing"}},
+    {"path": "reset-password", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password", "token": "missing"}}
+  ],
+  "claimTTL": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "b"},
+    {"path": "refresh", "refresh": "a", "advance": 905, "save": "c"},
+    {"path": "refresh", "refresh": "b", "advance": 1},
+    {"path": "refresh", "refresh": "b"},
+    {"path": "refresh", "refresh": "c", "advance": 906}
+  ],
+  "claimFloor": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "b"},
+    {"path": "refresh", "refresh": "a", "advance": 60, "save": "c"},
+    {"path": "refresh", "refresh": "b", "advance": 1},
+    {"path": "refresh", "refresh": "b"},
+    {"path": "refresh", "refresh": "c", "advance": 61}
+  ],
+  "claimOff": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "refresh", "refresh": "a", "advance": 3600, "save": "b"},
+    {"path": "session/claim", "access": "b"}
+  ],
+  "graceTime": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "refresh", "refresh": "a", "save": "b"},
+    {"path": "refresh", "refresh": "a", "advance": 30, "save": "c"},
+    {"path": "refresh", "refresh": "a", "advance": 1},
+    {"path": "refresh", "refresh": "b"},
+    {"path": "refresh", "refresh": "c"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "session/claim", "access": "b"},
+    {"path": "session/claim", "access": "c"}
+  ],
+  "confirmationTime": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "access": "a", "body": {"password": "password"}, "save": "proof"},
+    {"path": "account/export", "method": "GET", "access": "a", "proof": "proof", "advance": 299},
+    {"path": "account/export", "method": "GET", "access": "a", "proof": "proof", "advance": 1},
+    {"path": "account/export", "method": "GET", "access": "a", "proof": "proof", "advance": 1},
+    {"path": "account/export", "method": "GET", "access": "a", "proof": "proof", "advance": 3},
+    {"path": "account/export", "method": "GET", "access": "a", "proof": "proof", "advance": 1}
+  ],
+  "accessTime": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "session/claim", "access": "a", "advance": 899},
+    {"path": "session/claim", "access": "a", "advance": 1},
+    {"path": "session/claim", "access": "a", "advance": 4},
+    {"path": "session/claim", "access": "a", "advance": 1},
+    {"path": "session/claim", "access": "a", "advance": 1}
+  ],
+  "otpInside": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "two-factor", "access": "a", "proof": "c", "save": "enrollment"},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "otp": true},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "challenge"},
+    {"path": "two-factor-challenge", "challenge": "challenge", "recovery": "enrollment", "advance": 304}
+  ],
+  "otpExpired": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "two-factor", "access": "a", "proof": "c", "save": "enrollment"},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "otp": true},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "challenge"},
+    {"path": "two-factor-challenge", "challenge": "challenge", "recovery": "enrollment", "advance": 305}
+  ],
+  "lockoutKnown": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "advance": 59},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "advance": 1},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "advance": 1}
+  ],
+  "lockoutUnknown": [
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "advance": 59},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "advance": 1},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "advance": 1}
+  ],
+  "lockoutAtCap": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}}
+  ],
+  "customCredentials": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}},
+    {"path": "login", "body": {"email": ["invalid"], "ticket": "approved"}},
+    {"path": "login", "body": {"ticket": "bad"}},
+    {"path": "login", "body": {"ticket": "approved"}, "save": "ticket"},
+    {"path": "session/claim", "access": "ticket"},
+    {"path": "refresh", "refresh": "ticket", "save": "rotated"},
+    {"path": "logout", "access": "rotated"},
+    {"path": "session/claim", "access": "ticket"}
+  ],
+  "customRegistration": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"invite": "approved", "email": "user@example.com", "password": ["bad"]}},
+    {"path": "register", "body": {"invite": "approved", "email": "user@example.com", "password": "bad\u0000password"}},
+    {"path": "register", "body": {"invite": "approved", "email": "user@example.com", "password": "password"}, "save": "invited"},
+    {"path": "session/claim", "access": "invited"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}}
+  ],
+  "cookieSecure": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "refresh"},
+    {"path": "refresh", "cookie": "a", "save": "rotated"},
+    {"path": "sessions/others", "method": "DELETE", "access": "rotated"},
+    {"path": "logout", "cookie": "rotated"},
+    {"path": "refresh", "cookie": "rotated"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "challenge"},
+    {"path": "sessions", "method": "DELETE", "access": "challenge"},
+    {"path": "refresh", "cookie": "challenge"}
+  ],
+  "cookieLocal": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "refresh"},
+    {"path": "refresh", "cookie": "a", "save": "rotated"},
+    {"path": "sessions/others", "method": "DELETE", "access": "rotated"},
+    {"path": "logout", "cookie": "rotated"},
+    {"path": "refresh", "cookie": "rotated"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "challenge"},
+    {"path": "sessions", "method": "DELETE", "access": "challenge"},
+    {"path": "refresh", "cookie": "challenge"}
+  ],
+  "cookieFactor": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "two-factor", "access": "a", "proof": "c", "save": "enrollment"},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "otp": true},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "challenge"},
+    {"path": "two-factor-challenge", "challenge": "challenge", "recovery": "enrollment", "save": "second"},
+    {"path": "refresh", "cookie": "second", "save": "rotated"},
+    {"path": "logout", "cookie": "rotated"}
+  ],
+  "hostPasswordChange": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "two-factor", "access": "a", "proof": "c", "save": "enrollment"},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "otp": true},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "challenge"},
+    {"path": "two-factor-challenge", "challenge": "challenge", "recovery": "enrollment", "save": "second", "replacePassword": true},
+    {"path": "login", "body": {"email": "user@example.com", "password": "changed1"}, "save": "new"},
+    {"path": "two-factor-challenge", "challenge": "new", "recovery": "enrollment", "save": "second"},
+    {"path": "two-factor/recovery-codes", "method": "GET", "access": "second"}
+  ],
+  "customLoginResponse": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "incorrect"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "challenge"},
+    {"path": "refresh", "refresh": "a"}
+  ],
+  "cookieAccountDeletion": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "account", "method": "DELETE", "access": "a", "proof": "c"},
+    {"path": "refresh", "cookie": "a"}
+  ],
+  "mfaZero": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "two-factor", "access": "a", "proof": "c", "save": "enrollment"},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "otp": true},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "challenge"},
+    {"path": "two-factor-challenge", "challenge": "challenge", "recovery": "enrollment", "save": "second"},
+    {"path": "refresh", "refresh": "second", "advance": 0, "save": "rotated"},
+    {"path": "confirm-password", "access": "rotated", "body": {"password": "password"}},
+    {"path": "confirm-password", "access": "rotated", "advance": 1, "body": {"password": "password"}},
+    {"path": "password", "access": "rotated", "body": {"current_password": "password", "password": "changed1", "password_confirmation": "changed1"}}
+  ],
+  "mfaAge": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "two-factor", "access": "a", "proof": "c", "save": "enrollment"},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "otp": true},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "challenge"},
+    {"path": "two-factor-challenge", "challenge": "challenge", "recovery": "enrollment", "save": "second"},
+    {"path": "refresh", "refresh": "second", "advance": 60, "save": "rotated"},
+    {"path": "confirm-password", "access": "rotated", "body": {"password": "password"}},
+    {"path": "confirm-password", "access": "rotated", "advance": 1, "body": {"password": "password"}},
+    {"path": "password", "access": "rotated", "body": {"current_password": "password", "password": "changed1", "password_confirmation": "changed1"}}
+  ],
+  "coIssuerWithoutFamily": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "session/claim", "external": {"jti": "external"}},
+    {"path": "sessions/others", "external": {"jti": "external"}, "method": "DELETE"},
+    {"path": "sessions/others", "external": {"jti": "external", "fid": ""}, "method": "DELETE"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "confirm-password", "external": {"jti": "external"}, "save": "proof", "body": {"password": "password"}},
+    {"path": "account/export", "external": {"jti": "external"}, "method": "GET", "proof": "proof"},
+    {"path": "account/export", "external": {"jti": "external", "fid": 42}, "method": "GET", "proof": "proof"},
+    {"path": "sessions", "external": {"jti": "external"}, "method": "DELETE"},
+    {"path": "session/claim", "external": {"jti": "external"}},
+    {"path": "session/claim", "access": "a"}
+  ],
+  "coIssuerNumericFamily": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "session/claim", "external": {"jti": "external", "fid": 42}},
+    {"path": "confirm-password", "external": {"jti": "external", "fid": 42}, "save": "proof", "body": {"password": "password"}},
+    {"path": "account/export", "external": {"jti": "external", "fid": "42"}, "method": "GET", "proof": "proof"},
+    {"path": "account/export", "external": {"jti": "external", "fid": 43}, "method": "GET", "proof": "proof"},
+    {"path": "account/export", "external": {"jti": "external"}, "method": "GET", "proof": "proof"},
+    {"path": "sessions/others", "external": {"jti": "external", "fid": 42}, "method": "DELETE"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "session/claim", "external": {"jti": "external", "fid": 42}},
+    {"path": "sessions", "external": {"jti": "external", "fid": 42}, "method": "DELETE"},
+    {"path": "session/claim", "external": {"jti": "second", "fid": 42}},
+    {"path": "session/claim", "external": {"jti": "third", "fid": 43}}
+  ],
+  "coIssuerLogout": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "logout", "external": {"jti": "external", "fid": "sess_42"}},
+    {"path": "session/claim", "external": {"jti": "second", "fid": "sess_42"}},
+    {"path": "session/claim", "external": {"jti": 4243}},
+    {"path": "logout", "external": {"jti": 4243}},
+    {"path": "session/claim", "external": {"jti": "4243"}},
+    {"path": "session/claim", "access": "a"}
+  ],
+  "coIssuerPassword": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "password", "external": {"jti": "external"}, "body": {"current_password": "password", "password": "changed1", "password_confirmation": "changed1"}},
+    {"path": "session/claim", "access": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "changed1"}}
+  ],
+  "coIssuerPermissions": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "sessions", "method": "DELETE", "external": {"jti": "limited", "scope": "orders.read", "pin": true}},
+    {"path": "session/claim", "access": "a"},
+    {"path": "confirm-password", "external": {"jti": "limited", "scope": "orders.read", "pin": true}, "body": {"password": "password"}}
+  ],
+  "coIssuerClaimValidation": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "session/claim", "external": {"jti": "short"}, "omit": ["iat", "nbf"]},
+    {"path": "session/claim", "external": {"jti": "no-iat"}, "omit": ["iat"]},
+    {"path": "session/claim", "external": {"jti": "no-nbf"}, "omit": ["nbf"]},
+    {"path": "session/claim", "external": {"fid": "family-only"}, "omit": ["iat", "nbf"]},
+    {"path": "sessions", "method": "DELETE", "external": {"fid": "family-only"}},
+    {"path": "session/claim", "external": {"fid": "family-only", "jti": "successor"}},
+    {"path": "session/claim", "external": {"jti": "no-exp"}, "omit": ["exp"]},
+    {"path": "session/claim", "external": {"jti": "bad-iat", "iat": null}},
+    {"path": "session/claim", "external": {"jti": "bad-nbf", "nbf": 253402300800}},
+    {"path": "session/claim", "external": {"jti": "bad-exp", "exp": 253402300800}},
+    {"path": "session/claim", "external": {"jti": "bad-sub", "sub": "99999999999999999999"}},
+    {"path": "session/claim", "external": {"jti": "padded-sub", "sub": "01"}},
+    {"path": "session/claim", "external": {"jti": ["one", "two"]}},
+    {"path": "session/claim", "external": {"jti": "bad-family", "fid": {"id": 42}}},
+    {"path": "session/claim", "external": {"jti": "wrong-issuer", "iss": "another"}},
+    {"path": "session/claim", "external": {"jti": "wrong-audience", "aud": "another"}},
+    {"path": "session/claim", "external": {"jti": "short"}, "omit": ["iat", "nbf"]}
+  ],
+  "bearerChallenges": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "session/claim"},
+    {"path": "refresh", "access": "a", "body": {"refresh_token": "unknown"}},
+    {"path": "logout", "access": "a"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "sessions", "method": "DELETE", "access": "a"}
+  ],
+  "coIssuerUUID": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "session/claim", "external": {"fid": "0194ff10-c9ca-47bc-a44c-25cccde0ec53", "jti": "external"}},
+    {"path": "confirm-password", "body": {"password": "password"}, "save": "proof", "external": {"fid": "0194ff10-c9ca-47bc-a44c-25cccde0ec53", "jti": "external"}},
+    {"path": "account/export", "method": "GET", "proof": "proof", "external": {"fid": "0194ff10-c9ca-47bc-a44c-25cccde0ec53", "jti": "rotated"}},
+    {"path": "sessions/others", "method": "DELETE", "external": {"fid": "0194ff10-c9ca-47bc-a44c-25cccde0ec53", "jti": "external"}},
+    {"path": "session/claim", "access": "a"},
+    {"path": "logout", "external": {"fid": "0194ff10-c9ca-47bc-a44c-25cccde0ec53", "jti": "external"}},
+    {"path": "session/claim", "external": {"fid": "0194ff10-c9ca-47bc-a44c-25cccde0ec53", "jti": "rotated"}},
+    {"path": "session/claim", "external": {"fid": "another", "jti": "external"}}
+  ],
+  "coIssuerLegacy": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "session/claim", "external": {"fid": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "jti": "external"}},
+    {"path": "confirm-password", "body": {"password": "password"}, "save": "proof", "external": {"fid": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "jti": "external"}},
+    {"path": "account/export", "method": "GET", "proof": "proof", "external": {"fid": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "jti": "rotated"}},
+    {"path": "sessions/others", "method": "DELETE", "external": {"fid": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "jti": "external"}},
+    {"path": "session/claim", "access": "a"},
+    {"path": "logout", "external": {"fid": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "jti": "external"}},
+    {"path": "session/claim", "external": {"fid": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "jti": "rotated"}},
+    {"path": "session/claim", "external": {"fid": "another", "jti": "external"}}
+  ],
+  "coIssuerNoIdentifiers": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "session/claim", "external": {"sub": "1"}},
+    {"path": "confirm-password", "body": {"password": "password"}, "save": "proof", "external": {"sub": "1"}},
+    {"path": "account/export", "method": "GET", "proof": "proof", "external": {"sub": "1"}},
+    {"path": "sessions/others", "method": "DELETE", "external": {"sub": "1"}},
+    {"path": "logout", "external": {"sub": "1"}},
+    {"path": "session/claim", "external": {"sub": "1"}},
+    {"path": "sessions", "method": "DELETE", "external": {"sub": "1"}},
+    {"path": "session/claim", "access": "a"},
+    {"path": "session/claim", "external": {"sub": "1"}}
+  ],
+  "coIssuerClaimShape": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "session/claim", "external": {"jti": "shape", "scope": ["admin"]}},
+    {"path": "session/claim", "external": {"jti": "shape", "scope": false}},
+    {"path": "session/claim", "external": {"jti": "shape", "amr": "mfa"}},
+    {"path": "session/claim", "external": {"jti": "shape", "amr": [true, false]}},
+    {"path": "session/claim", "external": {"jti": "shape", "pin": 0}},
+    {"path": "session/claim", "external": {"jti": "shape", "pin": "false"}},
+    {"path": "session/claim", "external": {"jti": "shape", "pin": true, "scope": ["lukk.sessions"]}},
+    {"path": "session/claim", "external": {"jti": "shape", "fid": "0"}},
+    {"path": "session/claim", "external": {"jti": "shape", "fid": false}},
+    {"path": "session/claim", "external": {"jti": "shape", "fid": 23.5}},
+    {"path": "session/claim", "external": {"jti": "shape", "aud": []}},
+    {"path": "session/claim", "external": {"jti": "shape", "sub": "1\u0000test"}},
+    {"path": "session/claim", "external": {"jti": "shape", "sub": "1 "}},
+    {"path": "session/claim", "external": {"jti": "shape", "sub": " 1"}},
+    {"path": "session/claim", "external": {"jti": "shape", "sub": 1}},
+    {"path": "session/claim", "external": {"jti": "shape", "sub": "+1"}},
+    {"path": "sessions/others", "method": "DELETE", "external": {"jti": "shape", "fid": 42, "pin": true, "scope": ["lukk.sessions"]}}
+  ],
+  "registrationRules": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "password_confirmation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "aaaa\u0000bbb", "password_confirmation": "aaaa\u0000bbb"}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "short", "password_confirmation": "short"}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "éééé", "password_confirmation": "éééé"}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "㈱㈱㈱", "password_confirmation": "㈱㈱㈱"}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "㈱㈱㈱㈱㈱㈱㈱㈱㈱㈱㈱㈱㈱㈱㈱", "password_confirmation": "㈱㈱㈱㈱㈱㈱㈱㈱㈱㈱㈱㈱㈱㈱㈱"}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "        ", "password_confirmation": "        "}},
+    {"path": "register", "body": {"name": "   ", "email": "", "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": "bad\u0000name", "email": "a@@b", "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": "User", "email": "user+label@example.com", "password": "password", "password_confirmation": "password"}}
+  ],
+  "loginRules": [
+    {"path": "login", "body": {"email": "", "password": ""}},
+    {"path": "login", "body": {"email": null, "password": null}},
+    {"path": "login", "body": {"email": {}, "password": []}},
+    {"path": "login", "body": {"email": true, "password": false}},
+    {"path": "login", "body": {"email": "user@test\u0000.dev", "password": "abc\u0000"}},
+    {"path": "login", "body": {"password": "                                                                                                                                                                                                                                                                "}},
+    {"path": "login", "body": {"email": "   ", "password": "pw"}}
+  ],
+  "resetRules": [
+    {"path": "forgot-password", "body": {"email": "not-valid"}},
+    {"path": "forgot-password", "body": {"email": null}},
+    {"path": "forgot-password", "body": {"email": []}},
+    {"path": "forgot-password", "body": {"email": "user\u0000@example.com"}},
+    {"path": "reset-password", "body": {"password": "short", "password_confirmation": "short", "token": "bad", "email": "abc@example.com"}}
+  ],
+  "challengeRules": [
+    {"path": "two-factor-challenge", "body": {"challenge_token": 1}},
+    {"path": "two-factor-challenge", "body": {"challenge_token": "bad", "code": 42}},
+    {"path": "two-factor-challenge", "body": {"challenge_token": "bad", "code": " ", "recovery_code": "xyz"}},
+    {"path": "two-factor-challenge", "body": {"challenge_token": "bad", "recovery_code": []}},
+    {"path": "two-factor-challenge", "body": {"challenge_token": "bad", "code": null}}
+  ],
+  "passkeyRules": [
+    {"path": "passkeys/login", "body": {"credential": "abc"}},
+    {"path": "passkeys/login", "body": {"credential": {"id": []}, "ceremony_id": 33}},
+    {"path": "passkeys/login", "body": {"ceremony_id": "not-a-uuid", "credential": {}}},
+    {"path": "passkeys/login", "body": {"credential": {"id": " "}}}
+  ],
+  "confirmationRules": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {}, "access": "a"},
+    {"path": "confirm-password", "body": {"password": null}, "access": "a"},
+    {"path": "confirm-password", "body": {"password": ""}, "access": "a"},
+    {"path": "confirm-password", "body": {"password": "        "}, "access": "a"},
+    {"path": "confirm-password", "body": {"password": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}, "access": "a"}
+  ],
+  "signedEmail": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "email/verify/1/fixture", "method": "GET", "verify": "tamper"},
+    {"path": "email/verify/1/fixture", "method": "GET", "verify": "wrongHash"},
+    {"path": "email/verify/1/fixture", "method": "GET", "verify": "wrongUser"},
+    {"path": "email/verify/1/fixture", "method": "GET", "verify": "valid"},
+    {"path": "email/verify/1/fixture", "method": "GET", "verify": "valid"},
+    {"path": "email/verification-notification", "access": "a"}
+  ],
+  "verifiedLogin": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}},
+    {"path": "email/verify/1/fixture", "method": "GET", "verify": "valid"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}}
+  ],
+  "expiredEmail": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "email/verify/1/fixture", "method": "GET", "verify": "expired"},
+    {"path": "email/verify/1/fixture", "method": "GET", "verify": "valid"}
+  ],
+  "confirmationCodeRules": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "two-factor", "access": "a", "proof": "c", "save": "enrollment"},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "body": {}},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "body": {"code": []}},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "body": {"code": 42}},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "body": {"code": false}},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "body": {"code": "   "}}
+  ],
+  "enrollmentConflicts": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "two-factor/recovery-codes", "access": "a", "proof": "c"},
+    {"path": "two-factor", "access": "a", "proof": "c", "save": "enrollment"},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "otp": true},
+    {"path": "two-factor", "access": "a", "proof": "c"},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "body": {"code": "bad"}},
+    {"path": "account/export", "method": "GET", "access": "a", "proof": "c"}
+  ],
+  "factorExport": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "two-factor", "access": "a", "proof": "c", "save": "enrollment"},
+    {"path": "account/export", "method": "GET", "access": "a", "proof": "c"},
+    {"path": "two-factor/confirm", "access": "a", "proof": "c", "otp": true},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "challenge"},
+    {"path": "two-factor-challenge", "challenge": "challenge", "recovery": "enrollment", "save": "second"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "second", "save": "c2"},
+    {"path": "account/export", "method": "GET", "access": "second", "proof": "c2"},
+    {"path": "two-factor", "method": "DELETE", "access": "second", "proof": "c2"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "session/claim", "access": "second"}
+  ],
+  "lockoutExport": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "confirm-password", "access": "a", "body": {"password": "wrong"}},
+    {"path": "account/export", "method": "GET", "access": "a", "proof": "c"}
+  ],
+  "rotatedExport": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "refresh", "refresh": "a", "save": "b"},
+    {"path": "confirm-password", "access": "b", "save": "c", "body": {"password": "password"}},
+    {"path": "account/export", "method": "GET", "access": "b", "proof": "c"}
+  ],
+  "lockoutConfirm": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "access": "a", "body": {"password": "wrong"}},
+    {"path": "confirm-password", "access": "a", "body": {"password": "wrong"}},
+    {"path": "confirm-password", "access": "a", "body": {"password": "wrong"}},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c", "advance": 60},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c", "advance": 1}
+  ],
+  "passkeyRegistrationRules": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "passkeys", "access": "a", "proof": "c", "body": {"credential": "bad", "name": ["x"]}},
+    {"path": "passkeys", "access": "a", "proof": "c", "body": {"credential": {}}},
+    {"path": "passkeys", "access": "a", "proof": "c", "body": {"name": 123}},
+    {"path": "passkeys", "access": "a", "proof": "c", "body": {"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    {"path": "passkeys", "access": "a", "proof": "c", "body": {"credential": {"id": 1}}}
+  ],
+  "loginNormalization": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "ｐａｓｓｗｏｒｄ"}},
+    {"path": "login", "body": {"email": " user@example.com ", "password": "password"}},
+    {"path": "login", "body": {"email": "USER@EXAMPLE.COM", "password": "password"}}
+  ],
+  "caseSensitiveLogin": [
+    {"path": "register", "body": {"name": "User", "email": "Case@Example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "body": {"email": "Case@Example.com", "password": "password"}},
+    {"path": "login", "body": {"email": "case@example.com", "password": "password"}},
+    {"path": "login", "body": {"email": "  Case@Example.com  ", "password": "password"}}
+  ],
+  "coIssuerResource": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "user", "method": "GET", "access": "a"},
+    {"path": "user", "method": "GET", "external": {"jti": "me"}},
+    {"path": "user", "method": "GET", "external": {"jti": "me", "scope": ""}},
+    {"path": "user", "method": "GET", "external": {"jti": "me", "scope": null}},
+    {"path": "user", "method": "GET", "external": {"jti": "me", "pin": null}},
+    {"path": "user", "method": "GET", "external": {"jti": "me", "pin": false}},
+    {"path": "user", "method": "GET", "external": {"jti": "me", "pin": true}},
+    {"path": "user", "method": "GET", "external": {"jti": "me", "pin": "false"}},
+    {"path": "user", "method": "GET", "external": {"jti": "me", "scope": ["lukk.sessions"]}},
+    {"path": "user", "method": "GET", "external": {"jti": "me", "scope": "reports.read   reports.read  reports.edit", "pin": true}},
+    {"path": "user", "method": "GET", "external": {"jti": "me", "scope": "a\tb c"}},
+    {"path": "user", "method": "GET", "external": {"jti": "me", "SCOPE": "secret", "PIN": true}},
+    {"path": "user", "method": "GET", "external": {"jti": "me", "SUB": "2", "ISS": "alias"}},
+    {"path": "user", "method": "GET", "external": {"jti": "me", "AMR": ["otp"]}},
+    {"path": "user", "method": "GET", "omit": ["sub"], "external": {"jti": "me", "SUB": "1"}}
+  ],
+  "registrationTypes": [
+    {"path": "register", "body": {"name": true, "email": true, "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": false, "email": false, "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": 4, "email": 4, "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": {}, "email": {}, "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": [], "email": [], "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": {"x": 1}, "email": {"x": 1}, "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": ["name"], "email": ["name"], "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": " x ", "email": "  user@test.example  ", "password": "password", "password_confirmation": "password"}}
+  ],
+  "passwordTypes": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": true, "password_confirmation": true}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": false, "password_confirmation": false}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": 4, "password_confirmation": 4}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": {}, "password_confirmation": {}}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": [], "password_confirmation": []}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": {"x": 1}, "password_confirmation": {"x": 1}}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": ["x"], "password_confirmation": ["x"]}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "abc\u0000def", "password_confirmation": "wrong"}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "short", "password_confirmation": "other"}}
+  ],
+  "identifierRules": [
+    {"path": "register", "body": {"name": "User", "email": "a@b", "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": "User", "email": "a@-abc.de", "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": "User", "email": "a@foo_bar.example", "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": "User", "email": "x@a..b", "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": "User", "email": "user+test@bücher.de", "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": "User", "email": "bad​@example.test", "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": "User", "email": "bad\u0000@example.test", "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": "User", "email": "name@bad-.test", "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": "User", "email": "x@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.test", "password": "password", "password_confirmation": "password"}}
+  ],
+  "customPasswordPolicy": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "ééééé", "password_confirmation": "ééééé"}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "ｐａｓｓｗｏｒｄ", "password_confirmation": "wrong"}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "ｐａｓｓｗｏｒｄ", "password_confirmation": "ｐａｓｓｗｏｒｄ"}}
+  ],
+  "cookieCustom": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "session/claim", "access": "a"},
+    {"path": "refresh"},
+    {"path": "refresh", "cookie": "a", "save": "rotated"},
+    {"path": "sessions/others", "method": "DELETE", "access": "rotated"},
+    {"path": "logout", "cookie": "rotated"}
+  ],
+  "rehashDefault": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "legacyPassword": true, "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "ｐassword"}, "save": "b"},
+    {"path": "session/claim", "access": "b"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}}
+  ],
+  "rehashDisabled": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "login", "legacyPassword": true, "body": {"email": "user@example.com", "password": "wrong"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "ｐassword"}, "save": "b"},
+    {"path": "session/claim", "access": "b"},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}}
+  ],
+  "applicationPasswordPolicy": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "Secret12e\u0301", "password_confirmation": "Secret12e\u0301"}},
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "NewPassword1", "password_confirmation": "NewPassword1"}, "save": "a"},
+    {"path": "password", "access": "a", "body": {"current_password": "NewPassword1", "password": "Secret12e\u0301", "password_confirmation": "Secret12e\u0301"}},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}},
+    {"path": "reset-password", "reset": true, "body": {"email": "user@example.com", "password": "Secret12e\u0301", "password_confirmation": "Secret12e\u0301"}},
+    {"path": "reset-password", "reset": true, "body": {"email": "user@example.com", "password": "Replacement2", "password_confirmation": "Replacement2"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "Replacement2"}}
+  ],
+  "pinnedCredentialGates": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "a", "save": "c"},
+    {"path": "two-factor/recovery-codes", "method": "GET", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "passkeys", "method": "GET", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "confirm-passkey/options", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "confirm-passkey", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "confirm-password", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "sessions", "method": "DELETE", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "sessions/others", "method": "DELETE", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "account/export", "method": "GET", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "account", "method": "DELETE", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "two-factor", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "two-factor", "method": "DELETE", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "two-factor/confirm", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "two-factor/recovery-codes", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "passkeys/registration-options", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "passkeys", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "passkeys/missing", "method": "DELETE", "external": {"jti": "limited", "fid": "machine", "pin": true}},
+    {"path": "two-factor", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "orders.read"}, "proof": "c"},
+    {"path": "two-factor", "method": "DELETE", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "orders.read"}, "proof": "c"},
+    {"path": "two-factor/confirm", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "orders.read"}, "proof": "c"},
+    {"path": "two-factor/recovery-codes", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "orders.read"}, "proof": "c"},
+    {"path": "passkeys/registration-options", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "orders.read"}, "proof": "c"},
+    {"path": "passkeys", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "orders.read"}, "proof": "c"},
+    {"path": "passkeys/missing", "method": "DELETE", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "orders.read"}, "proof": "c"}
+  ],
+  "pinnedAccountGrant": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "confirm-password", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "lukk.account"}, "body": {"password": "password"}, "save": "c"},
+    {"path": "passkeys", "method": "GET", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "lukk.account"}, "proof": "c"},
+    {"path": "two-factor/recovery-codes", "method": "GET", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "lukk.account"}, "proof": "c"},
+    {"path": "passkeys/registration-options", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "lukk.account"}, "proof": "c"},
+    {"path": "two-factor", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "lukk.account"}, "proof": "c"},
+    {"path": "account/export", "method": "GET", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "lukk.account"}, "proof": "c"},
+    {"path": "account", "method": "DELETE", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "lukk.account"}, "proof": "c"},
+    {"path": "sessions", "method": "DELETE", "external": {"jti": "limited", "fid": "machine", "pin": true, "scope": "lukk.account"}, "proof": "c"}
+  ],
+  "expiredResetExport": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}},
+    {"path": "login", "body": {"email": "user@example.com", "password": "password"}, "save": "b", "advance": 3601},
+    {"path": "confirm-password", "body": {"password": "password"}, "access": "b", "save": "c"},
+    {"path": "account/export", "method": "GET", "access": "b", "proof": "c"},
+    {"path": "reset-password", "body": {"email": "user@example.com", "current_password": "password", "password": "changed1", "password_confirmation": "changed1"}, "reset": true},
+    {"path": "account/export", "method": "GET", "access": "b", "proof": "c"}
+  ],
+  "resetRequestThrottle": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}, "advance": 59},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}, "advance": 1},
+    {"path": "reset-password", "body": {"email": "user@example.com", "current_password": "password", "password": "changed1", "password_confirmation": "changed1"}, "reset": true},
+    {"path": "reset-password", "body": {"email": "user@example.com", "current_password": "password", "password": "changed1", "password_confirmation": "changed1"}, "resetNumber": 2},
+    {"path": "login", "body": {"email": "user@example.com", "password": "changed1"}}
+  ],
+  "resetRevokedByPasswordChange": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}},
+    {"path": "password", "access": "a", "body": {"current_password": "password", "password": "changed1", "password_confirmation": "changed1"}},
+    {"path": "confirm-password", "body": {"password": "changed1"}, "access": "a", "save": "c"},
+    {"path": "account/export", "method": "GET", "access": "a", "proof": "c"},
+    {"path": "reset-password", "body": {"email": "user@example.com", "password": "replaced1", "password_confirmation": "replaced1"}, "reset": true}
+  ],
+  "resetWithinThrottle": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}, "advance": 59},
+    {"path": "reset-password", "body": {"email": "user@example.com", "current_password": "password", "password": "changed1", "password_confirmation": "changed1"}, "reset": true},
+    {"path": "login", "body": {"email": "user@example.com", "password": "changed1"}}
+  ],
+  "resetAtDeadline": [
+    {"path": "register", "body": {"name": "User", "email": "user@example.com", "password": "password", "password_confirmation": "password"}, "save": "a"},
+    {"path": "forgot-password", "body": {"email": "user@example.com"}},
+    {"path": "reset-password", "body": {"email": "user@example.com", "password": "changed1", "password_confirmation": "changed1"}, "reset": true, "advance": 3600},
+    {"path": "login", "body": {"email": "user@example.com", "password": "changed1"}}
+  ],
+  "validationBoundaries": [
+    {"path": "register", "body": {"name": "User", "password": "password", "password_confirmation": "password", "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@x.com"}},
+    {"path": "register", "body": {"name": "User", "password": "password", "password_confirmation": "password", "email": "new\u200b@user.com"}},
+    {"path": "forgot-password", "body": {"email": "ada@example.test\u0000x"}},
+    {"path": "forgot-password", "body": {"email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@x.com"}},
+    {"path": "passkeys/login", "body": {"credential": {"id": ["x"], "type": "public-key"}}}
+  ]
+}
