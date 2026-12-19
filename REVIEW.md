@@ -61,8 +61,8 @@ Follow [NIST’s migration priorities](https://www.nist.gov/pqc/nist-statement-i
 | Check | Local result |
 | --- | --- |
 | Build, formatting, vet, module verification and tidy diff | Passed |
-| Race-enabled integration suite with SQLite, PostgreSQL 17, MySQL 8.4.11 and MariaDB 11.4.13 | 6,537 of 6,537 statements executed across the test binaries. Three additional race-enabled runs passed on fresh MariaDB 13.1.2 databases with default snapshot isolation. |
-| Policy mutation tests | 51 of 51 mutations detected |
+| Race-enabled integration suite with SQLite, PostgreSQL 17, MySQL 8.4.11 and MariaDB 11.4.13 | 6,559 of 6,559 statements executed across the test binaries. Three additional race-enabled runs passed on fresh MariaDB 13.1.2 databases with default snapshot isolation. |
+| Go mutation tests | 530 baseline tests reached all 3,237 sites across five packages. Tests detected all 3,237 mutations (100%), including all 51 in `policy.go`. 3 interrupted cases were caught by individual test failures on retry. No survivors, uncovered sites, unresolved timeouts or runner errors remained. |
 | PHP reference suite | 2,136 cases passed with 7,264 assertions. PHPStan level 8 reported no errors. |
 | PHP 8.6 coverage | 3,151 of 3,151 executable statements across 189 files with PostgreSQL enabled. The CLI used an isolated Xdebug 3.6.0alpha1 build. |
 | PHP full mutation run | 4,601 of 4,601 mutations detected across 139 files. No timeouts. Pest ran 2,076 tests in the mutation suite. The 60 database concurrency cases ran separately. |
@@ -70,9 +70,11 @@ Follow [NIST’s migration priorities](https://www.nist.gov/pqc/nist-statement-i
 | Dependency checks | Go, Composer, pnpm and npm reported no known advisories after the lockfile updates. The JavaScript and docs audits initially reported 35 and eight findings respectively, including transitive and build-time packages. |
 | Documentation | VitePress built and all 358 internal anchor checks passed. |
 | Case replay | 23,759 matching observations from 2,105 cases, 14 paired runtime checks, 17 PHP-only cases |
-| HTTP and public contracts | 668 responses compared. Inventories matched for 30 routes, 30 actions, 16 events, six responses and four commands. |
-| JavaScript mutations | Core caught 630 of 630. Nuxt scored 100% with 4,417 kills, four timeouts and no survivors. Three timeouts replace a loop body with an empty block and prevent termination. Applying the empty session update separately failed the cookie-size assertion in `session-chunks.test.ts`. |
-| JavaScript client and Nuxt | 198 core tests, 1,542 Nuxt unit tests and 31 integration tests passed. All 15 Go client configurations passed with feature-specific skips. Node independently verified the ML-DSA public keys and signatures. Chrome passed 54 scenarios across the HS256 and ML-DSA-44 BFFs, SPA and static builds. |
+| HTTP and public contracts | The PHP comparison passed 91 tests with 1,698 assertions and matched 668 responses, three guard policies and the command results. Inventories matched for 30 routes, 30 actions, 16 events, six responses and four commands. |
+| JavaScript mutations | Core caught 630 of 630. Nuxt killed all 4,418 scored mutations with zero timeouts and zero survivors. |
+| JavaScript client and Nuxt | 198 core tests, 1,543 Nuxt unit tests and 31 integration tests passed. All 15 Go client configurations passed with feature-specific skips. Node independently verified the ML-DSA public keys and signatures. Chrome passed 54 scenarios across the HS256 and ML-DSA-44 BFFs, SPA and static builds. |
+
+The previous full Go run left 151 of 3,264 mutations undetected. New tests caught 98 on unchanged lines. The other 53 were on lines refactored to share checks or simplify conditions, including credential rechecks, recovery ownership and transaction retries. The same mutation operators and 100% threshold apply to the revised code.
 
 See [verification instructions](README.md#verification) to repeat the checks.
 

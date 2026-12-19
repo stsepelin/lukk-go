@@ -16,7 +16,7 @@ import (
 const phpFactorPrefix = "\x00lukk.php.v1\x00"
 
 func (s *Server) sealImportedFactor(seed string, hashes []string, handle string) []byte {
-	if len(hashes) > 0 {
+	if len(hashes) != 0 {
 		seed = phpFactorPrefix + seed + "\x00" + strings.Join(hashes, "\x00")
 	}
 	return s.box.Seal(nil, nil, []byte(seed), []byte(handle))

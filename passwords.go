@@ -3,6 +3,7 @@ package lukk
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -114,7 +115,7 @@ func passwordCost(hash []byte) (int, bool) {
 // not silently change when a successful login upgrades its bcrypt cost.
 func (q *request) checkPassword(ctx context.Context, hash []byte, password string, login bool) {
 	candidate, upgrade := q.matchPassword(passwordChecker(ctx), hash, password, login)
-	if candidate == "" || !login || (q.cfg.RehashOnLogin != nil && !*q.cfg.RehashOnLogin) {
+	if !login || (q.cfg.RehashOnLogin != nil && !*q.cfg.RehashOnLogin) {
 		return
 	}
 	if upgrade {
@@ -152,8 +153,8 @@ func (q *request) matchPassword(check func(string, string) bool, hash []byte, pa
 	spellings := slices.Compact([]string{password, norm.NFKC.String(password)})
 	for _, candidate := range spellings {
 		checked := candidate
-		if bcryptHash && len(checked) > laravelhash.MaxBytes {
-			checked = checked[:laravelhash.MaxBytes]
+		if bcryptHash {
+			checked = checked[:min(len(checked), laravelhash.MaxBytes)]
 		}
 		if !check(checked, string(hash)) {
 			continue
@@ -279,7 +280,7 @@ func (q *request) upgradePassword() error {
 		return err
 	}
 	current, readErr := byID(q.tx, q.a.id)
-	if readErr != nil || current.handle != q.a.handle || current.subject != q.a.subject || !bytes.Equal(current.password, q.a.password) {
+	if readErr != nil || !q.a.sameCredential(current) {
 		return errors.Join(err, readErr)
 	}
 	slog.ErrorContext(q.tx.ctx, "Lukk could not persist an upgraded password hash")
@@ -354,7 +355,7 @@ func (q *request) stepUp(field string) (*AuthError, error) {
 	if refusal, err := q.ensurePasswordLevel(field); err != nil || refusal != nil {
 		return refusal, err
 	}
-	correct := len(q.checked) > 0 && bytes.Equal(q.checked, q.a.password)
+	correct := q.hasCheckedPassword() && bytes.Equal(q.checked, q.a.password)
 	if correct && q.partialMatch {
 		return validationError(fieldErrors{field: partialPasswordMessage}), nil
 	}
@@ -445,3 +446,11 @@ func appendQuery(target, query string) string {
 	}
 	return target + separator + query
 }
+
+// A lookup after a credential check must refer to the same account and
+// credential, including when a host reuses a local numeric identifier.
+func (a *account) sameCredential(current *account) bool {
+	return a.handle == current.handle && a.subject == current.subject && hmac.Equal(a.password, current.password)
+}
+
+func (q *request) hasCheckedPassword() bool { return len(q.checked) != 0 }

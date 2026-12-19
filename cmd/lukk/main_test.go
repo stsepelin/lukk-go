@@ -255,3 +255,19 @@ func TestLockoutAndWindowSettings(t *testing.T) {
 		t.Fatal("accepted invalid lockout switch")
 	}
 }
+
+func TestCLIWindowBounds(t *testing.T) {
+	t.Setenv("LUKK_ALGORITHM", "HS256")
+	t.Setenv("LUKK_RATE_LIMIT_IPV6_PREFIX", "56")
+	t.Setenv("LUKK_2FA_RECOVERY_CODES", "12")
+	t.Setenv("LUKK_CONFIRM_MFA_MAX_AGE", "60")
+	t.Setenv("LUKK_LOGIN_TIMEBOX_MICROS", "9223372036854775")
+	c, err := configuration()
+	if err != nil || c.IPv6Prefix != 56 || c.RecoveryCodes != 12 || c.ZeroMFAMaxAge || c.LoginTimebox != 9223372036854775000 {
+		t.Fatal(c.IPv6Prefix, c.RecoveryCodes, c.ZeroMFAMaxAge, c.LoginTimebox, err)
+	}
+	t.Setenv("LUKK_LOGIN_TIMEBOX_MICROS", "9223372036854776")
+	if _, err := configuration(); err == nil {
+		t.Fatal("overflowing login timebox accepted")
+	}
+}

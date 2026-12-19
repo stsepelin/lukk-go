@@ -24,6 +24,12 @@ func TestReplayMigrations(t *testing.T) {
 	}
 	defer d.Close()
 	ctx := d.Context(t.Context())
+	if _, err := d.Exec(ctx, "CREATE TABLE no_owner_key (user_id INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := detachOwner(ctx, "no_owner_key"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("missing ownership constraint", err)
+	}
 	// Re-run the actual migration callbacks, bypassing the migrator's
 	// completed list to simulate recovery from an interrupted upgrade.
 	for range 2 {
@@ -93,8 +99,9 @@ func TestReadOnlyMigrations(t *testing.T) {
 // MySQL execution and concurrency are covered by scripts/databases.sh.
 type schemaRecorder struct {
 	driver.Connector
-	statements []string
-	fail       error
+	statements      []string
+	foreignKeyQuery string
+	fail            error
 }
 
 func (r *schemaRecorder) Connect(ctx context.Context) (driver.Conn, error) {
@@ -115,6 +122,9 @@ func (c *recordingConn) QueryContext(ctx context.Context, query string, _ []driv
 	switch {
 	case strings.Contains(query, "information_schema.key_column_usage"):
 		response = "SELECT 'lukk_families_user_id_foreign' AS name, 'user_id' AS `columns`, '' AS foreign_schema, 'lukk_users' AS foreign_table, 'id' AS foreign_columns, 'no action' AS on_update, 'cascade' AS on_delete"
+		if c.recorder.foreignKeyQuery != "" {
+			response = c.recorder.foreignKeyQuery
+		}
 	case strings.Contains(query, "information_schema.statistics"):
 		response = "SELECT '' AS name,'' AS columns,0 AS `unique`,0 AS `primary` WHERE 0"
 	case strings.Contains(query, "information_schema.tables"), strings.Contains(query, "information_schema.columns"):
@@ -186,13 +196,43 @@ func TestMySQLIdentityCollations(t *testing.T) {
 			}
 		})
 	}
+	if !strings.Contains(ddl, "drop foreign key `lukk_families_user_id_foreign`") || !strings.Contains(ddl, "`aaguid` varchar(36)") || !strings.Contains(ddl, "`transports` text") {
+		t.Fatalf("unexpected owner or passkey DDL: %s", ddl)
+	}
+	// Preserve unrelated relationships when the old user_id constraint is
+	// absent, and avoid rebuilding an already detached owner.
+	for _, tc := range []struct {
+		column, action string
+		alter          bool
+	}{
+		{"account_id", "cascade", true},
+		{"user_id,account_id", "cascade", true},
+		{"user_id", "set null", false},
+	} {
+		r.foreignKeyQuery = "SELECT 'existing' AS name, '" + tc.column + "' AS `columns`, '' AS foreign_schema, 'lukk_users' AS foreign_table, 'id' AS foreign_columns, 'no action' AS on_update, '" + tc.action + "' AS on_delete"
+		r.statements = nil
+		if err := detachOwner(ctx, "lukk_families"); err != nil {
+			t.Fatal(err)
+		}
+		if (len(r.statements) > 0) != tc.alter || strings.Contains(strings.Join(r.statements, " "), "drop foreign key") {
+			t.Fatal(tc, r.statements)
+		}
+	}
+	r.foreignKeyQuery = ""
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
+	if err := detachOwner(cancelled, "lukk_families"); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
 	if err := scopeErasure(cancelled); !errors.Is(err, context.Canceled) {
 		t.Fatalf("ignored owner inspection error: %v", err)
 	}
+	r.statements = nil
 	r.fail = errors.New("alter denied")
 	if err := scopeLockouts(ctx); !errors.Is(err, r.fail) {
 		t.Fatalf("ignored failure to change purpose collation: %v", err)
+	}
+	if len(r.statements) != 1 {
+		t.Fatal("continued after failed alteration", r.statements)
 	}
 }

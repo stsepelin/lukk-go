@@ -218,3 +218,15 @@ func TestMissingPinUsesOnlyMatchingLocalGrant(t *testing.T) {
 		f.call(t, 401, "DELETE", "/auth/sessions", nil, issue("*"), "")
 	}
 }
+
+type fixedLengthIssuer struct{ JWTIssuer }
+
+func (fixedLengthIssuer) AccessToken(context.Context, TokenContext, *jwt.Token) (string, error) {
+	return string(make([]byte, 16384)), nil
+}
+func TestIssuerSizeBoundary(t *testing.T) {
+	s := Server{issuer: fixedLengthIssuer{}}
+	if raw, err := s.signToken(t.Context(), TokenContext{}, nil); err != nil || len(raw) != 16384 {
+		t.Fatal("exact token size rejected", err)
+	}
+}

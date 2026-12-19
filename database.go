@@ -147,7 +147,8 @@ func (tx *repository) locked(query string, args ...any) *sql.Row {
 	}
 	return tx.QueryRow(query, args...)
 }
-func (tx *repository) mysql() bool { return tx.Dialect() == db.MySQL || tx.Dialect() == db.MariaDB }
+func mysqlDialect(d db.Dialect) bool { return d == db.MySQL || d == db.MariaDB }
+func (tx *repository) mysql() bool   { return mysqlDialect(tx.Dialect()) }
 func (tx *repository) deleteOne(query string, args ...any) error {
 	result, err := tx.Exec(query, args...)
 	if err != nil {
@@ -212,8 +213,12 @@ func retrySnapshot[T any](ctx context.Context, d *db.DB, run func() (T, error)) 
 		if !ok {
 			return value, err
 		}
-		if attempt >= 3 || ctx.Err() != nil || d.InTransaction() || db.InTransaction(ctx) || mysql.Driver.Code(read.error) != "1020" {
+		if !canRetrySnapshot(ctx, d, attempt, mysql.Driver.Code(read.error)) {
 			return value, read.error
 		}
 	}
+}
+
+func canRetrySnapshot(ctx context.Context, d *db.DB, attempt int, code string) bool {
+	return code == "1020" && attempt < 3 && ctx.Err() == nil && !d.InTransaction() && !db.InTransaction(ctx)
 }

@@ -362,3 +362,12 @@ func TestSecretShowAndGuardIsolation(t *testing.T) {
 		t.Fatal("changed environment unexpectedly", err)
 	}
 }
+
+func TestReleaseMissingArguments(t *testing.T) {
+	for _, args := range [][]string{{"lukk:release"}, {"lukk:release", "user"}} {
+		err := RunCommand(t.Context(), nil, args, console.New(nil, io.Discard, io.Discard))
+		if err == nil || err.Error() != "expected a subject and configured guard" {
+			t.Fatal(args, err)
+		}
+	}
+}

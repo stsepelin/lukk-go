@@ -95,7 +95,7 @@ func TestMLDSAKeyRejections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, value := range []string{"-----BEGIN INVALID-----", priv} {
+	for _, value := range []string{"-----BEGIN INVALID-----", priv, string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: []byte("malformed")}))} {
 		if _, err := settings.SigningKey("ML-DSA-44", func(name string) (string, bool) { return value, name == "LUKK_PRIVATE_KEY" }); err == nil {
 			t.Fatal("invalid seed accepted")
 		}
@@ -103,6 +103,21 @@ func TestMLDSAKeyRejections(t *testing.T) {
 	for _, value := range []string{"invalid", pub} {
 		if _, err := settings.MLDSAPublic([]byte(value), "ML-DSA-44"); err == nil {
 			t.Fatal("invalid public key accepted")
+		}
+	}
+}
+
+func TestMLDSARejectsUninitializedKeys(t *testing.T) {
+	t.Parallel()
+	method := mlDSAMethod{mldsa.MLDSA44()}
+	for _, key := range []any{nil, (*mldsa.PrivateKey)(nil), new(mldsa.PrivateKey)} {
+		if _, err := method.Sign("message", key); err != jwt.ErrInvalidKey {
+			t.Fatal("invalid signing key", err)
+		}
+	}
+	for _, key := range []any{nil, (*mldsa.PublicKey)(nil), new(mldsa.PublicKey)} {
+		if err := method.Verify("message", nil, key); err != jwt.ErrInvalidKey {
+			t.Fatal("invalid verification key", err)
 		}
 	}
 }

@@ -64,7 +64,10 @@ func TestPasskeyAccountAssurance(t *testing.T) {
 	expect(protocol.VerificationRequired, 1)
 	attempt := func(key *testAuthenticator) error {
 		t.Helper()
-		_, err := f.FinishPasskeyConfirmation(ctx, "client", access, key.assertion(t, f, access))
+		token, err := f.FinishPasskeyConfirmation(ctx, "client", access, key.assertion(t, f, access))
+		if err == nil && token == "" {
+			t.Fatal("successful step-up returned no proof")
+		}
 		return err
 	}
 	requireRefusal(t, attempt(single), 422, "credential")

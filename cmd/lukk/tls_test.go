@@ -54,6 +54,8 @@ func TestListenerTLSSettings(t *testing.T) {
 			t.Setenv("LUKK_TLS_KEY_FILE", tc.key)
 			if cfg, err := listenerTLS(); err == nil || cfg != nil {
 				t.Fatal("invalid TLS settings must fail startup")
+			} else if (tc.key == "" || tc.certificate == "") && err.Error() != "TLS requires both LUKK_TLS_CERT_FILE and LUKK_TLS_KEY_FILE" {
+				t.Fatal("missing certificate or key should fail before loading files", err)
 			}
 		})
 	}

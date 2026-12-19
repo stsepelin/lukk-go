@@ -555,11 +555,21 @@ func TestHostMemberLinkBoundaries(t *testing.T) {
 	if _, err := h.ResolveSubject(ctx, "bad/id"); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("resolved invalid subject", err)
 	}
-	if _, err := h.Link(ctx, "bad/id"); err == nil {
+	if _, err := h.Link(ctx, "bad/id"); err == nil || err.Error() != "invalid host identity" {
 		t.Fatal("linked invalid subject")
 	}
 	if _, err := h.Link(ctx, "1"); err == nil || errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("lost host lookup failure", err)
+	}
+	bad := models.User{Name: "malformed", ProviderKey: new(h.Namespace + ":bad/id"), Handle: secret(), Password: []byte{}}
+	if err := model.Create(ctx, &bad); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Subject(ctx, bad.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("resolved malformed host subject", err)
+	}
+	if _, err := h.FindByID(ctx, bad.ID); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("loaded malformed host subject", err)
 	}
 	other := models.User{ProviderKey: new("other:1"), Handle: secret(), Password: []byte{}}
 	if err := model.Create(ctx, &other); err != nil {
@@ -736,5 +746,51 @@ func TestHostMemberRegistrationRollback(t *testing.T) {
 				t.Fatal("account committed after failed registration", n, err)
 			}
 		})
+	}
+}
+
+func TestHostProviderSelection(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	ctx := f.db.Context(t.Context())
+	h := memberUsers()
+	unavailable := errors.New("directory unavailable")
+	h.Provider = &memberDirectory{Users: h.Provider, findErr: unavailable}
+	if err := h.validateHost(Config{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.validateHost(Config{EmailVerification: true}); err == nil {
+		t.Fatal("missing verification provider accepted")
+	}
+	if _, err := h.host(ctx, "1"); !errors.Is(err, unavailable) {
+		t.Fatal("unlocked lookup bypassed directory", err)
+	}
+	for _, key := range []string{"Members:1", "members:bad/id", "members:"} {
+		if _, err := h.linkedSubject(key); !errors.Is(err, sql.ErrNoRows) {
+			t.Errorf("accepted link %q", key)
+		}
+	}
+	h.Namespace = "bad/name"
+	if _, err := h.Link(ctx, "1"); err == nil || err.Error() != "invalid host identity" {
+		t.Fatal("invalid namespace reached directory", err)
+	}
+	h.Namespace = "members"
+	h.Provider = nil
+	if _, err := h.Link(ctx, "1"); err == nil || err.Error() != "invalid host identity" {
+		t.Fatal("missing provider", err)
+	}
+}
+
+func TestIndependentLockoutTables(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	ctx := f.db.Context(t.Context())
+	if _, err := db.Exec(ctx, "DROP TABLE lukk_identifier_locks"); err != nil {
+		t.Fatal(err)
+	}
+	for i, key := range []LockoutSubject{{UserID: 1}, {IdentifierDigest: []byte("digest")}} {
+		if ok, err := key.published(ctx); err != nil || ok != (i == 0) {
+			t.Fatal("wrong lockout table", key, ok, err)
+		}
 	}
 }

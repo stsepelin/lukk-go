@@ -249,6 +249,7 @@ func TestResolveRotationTime(t *testing.T) {
 	}{
 		{"America/New_York", "2026-11-01T05:30:00Z", time.Hour - 5*time.Second, time.Hour},
 		{"America/New_York", "2026-11-01T05:30:00Z", time.Hour - 6*time.Second, 0},
+		{"Europe/Tallinn", "2026-10-25T01:30:00Z", -5 * time.Second, 0},
 		{"Europe/Tallinn", "2026-10-25T01:30:00Z", -time.Hour, -time.Hour},
 		{"Europe/Tallinn", "2026-10-25T01:30:00Z", -2 * time.Hour, 0},
 		{"Australia/Lord_Howe", "2026-04-04T14:45:00Z", 30 * time.Minute, 30 * time.Minute},

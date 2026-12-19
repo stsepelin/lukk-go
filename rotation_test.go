@@ -618,3 +618,44 @@ func TestSessionRecheckedUnderLock(t *testing.T) {
 		})
 	}
 }
+
+func TestExpiredDenialReservation(t *testing.T) {
+	t.Parallel()
+	f := newSessionStoreFixture(t, nil)
+	ctx := f.db.Context(t.Context())
+	key := f.bucket("session")
+	if ok, err := reserveDenial(ctx, key, 10, 11); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	f.query = "update lukk_denials"
+	if ok, err := reserveDenial(ctx, key, 11, 12); ok || !errors.Is(err, errSessionStore) {
+		t.Fatal("renewal failure", ok, err)
+	}
+	if ok, err := reserveDenial(ctx, key, 11, 12); !ok || err != nil {
+		t.Fatal("renew at expiry", ok, err)
+	}
+	if ok, err := reserveDenial(ctx, key, 11, 13); ok || err != nil {
+		t.Fatal("duplicate reservation", ok, err)
+	}
+}
+
+func TestRotationRequiresPreparedApplicationClaims(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	_, refresh := f.register(t)
+	f.cfg.Hooks.TokenClaimsUsing = func(context.Context, TokenContext) (object, error) { return object{"role": "reader"}, nil }
+	ctx := t.Context()
+	q := request{Server: f.Server, now: f.now().Unix()}
+	hash := q.refreshDigest(refresh)
+	if err := q.prepareRefresh(ctx, hash); err != nil || q.mint == nil {
+		t.Fatal("missing preflight", err)
+	}
+	q.mint = nil
+	err := q.withTransaction(ctx, func() error { _, _, err := q.rotate(hash); return err })
+	if !errors.Is(err, ErrRefreshReadConflict) {
+		t.Fatal("rotation without application claims", err)
+	}
+	if _, err := f.RotateRefreshToken(ctx, refresh); err != nil {
+		t.Fatal("conflict consumed token", err)
+	}
+}

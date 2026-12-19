@@ -86,7 +86,7 @@ func (q *request) passkeyDescriptors(u passkeyUser) ([]protocol.CredentialDescri
 		if _, ok := u.stored[id]; ok {
 			continue
 		}
-		if raw, err := base64.RawURLEncoding.Strict().DecodeString(id); err == nil && len(raw) > 0 {
+		if raw, err := base64.RawURLEncoding.Strict().DecodeString(id); err == nil && len(raw) != 0 {
 			descriptors = append(descriptors, protocol.CredentialDescriptor{Type: protocol.PublicKeyCredentialType, CredentialID: raw})
 		}
 	}
@@ -149,7 +149,8 @@ func (q *request) credentialJSON() ([]byte, error) {
 	credential = maps.Clone(credential)
 	// Browser transport hints are outside the signed attestation. Discard
 	// malformed entries before decoding the library's string-only field.
-	if response, ok := credential["response"].(object); ok && response["transports"] != nil {
+	response, _ := credential["response"].(object)
+	if response["transports"] != nil {
 		response = maps.Clone(response)
 		response["transports"] = transportHints(response["transports"])
 		credential["response"] = response

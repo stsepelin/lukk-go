@@ -11,6 +11,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/stsepelin/lukk-go/models"
 	"go.laravel.com/db"
@@ -274,5 +277,144 @@ func TestRepositorySessionAuthentication(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestExternalTokenAtLeewayDeadline(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	c := &claims{}
+	c.ID = "co-issuer"
+	c.ExpiresAt = jwt.NewNumericDate(f.now().Add(-time.Duration(f.cfg.Leeway) * time.Second))
+	ctx := t.Context()
+	if spent, err := f.spendExternal(ctx, c); spent || err != nil {
+		t.Fatal("spent expired token", spent, err)
+	}
+	tx, err := f.begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	q := request{Server: f.Server, tx: tx, claims: c}
+	if loaded, err := q.loadExternalSession(); loaded || err != nil {
+		t.Fatal("loaded expired token", loaded, err)
+	}
+}
+
+type lockedSessionResult struct {
+	DatabaseRefreshTokens
+	row models.Family
+}
+
+func (s lockedSessionResult) FindFamilyForUpdate(context.Context, string, string) (models.Family, error) {
+	return s.row, nil
+}
+func (s lockedSessionResult) Revoked(context.Context, string, string, []byte, int64) (bool, error) {
+	return false, nil
+}
+
+func TestSessionRechecksLockedRow(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	access, _ := f.register(t)
+	c := f.verify(access)
+	tx, err := f.begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	now := f.now().Unix()
+	for name, change := range map[string]func(*family, *claims){
+		"last second":       func(*family, *claims) {},
+		"different id":      func(r *family, _ *claims) { r.ID = "another" },
+		"different guard":   func(r *family, _ *claims) { r.GuardName = "other" },
+		"different owner":   func(r *family, _ *claims) { r.UserID++ },
+		"revoked":           func(r *family, _ *claims) { r.Revoked = &now },
+		"expired":           func(r *family, _ *claims) { r.Expires-- },
+		"token at deadline": func(_ *family, c *claims) { c.ExpiresAt = jwt.NewNumericDate(time.Unix(now-f.cfg.Leeway, 0)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			row := family{ID: c.Family, UserID: 1, GuardName: f.cfg.Guard, Expires: now}
+			token := *c
+			change(&row, &token)
+			f.cfg.RefreshTokens = lockedSessionResult{row: row}
+			q := request{Server: f.Server, tx: tx, claims: &token}
+			if ok, err := q.loadSession(false); err != nil || ok != (name == "last second") {
+				t.Fatal(ok, err)
+			}
+		})
+	}
+}
+
+func TestIssuanceCoversLongerAccessAndClockSkew(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	f.cfg.RefreshTTL = 50
+	f.cfg.AccessTTL = 100
+	access, _ := f.register(t)
+	var until int64
+	if err := f.row(t.Context(), "SELECT expires FROM lukk_issuance WHERE family=?", f.verify(access).Family).Scan(&until); err != nil || until != f.nowAt.Unix()+400 {
+		t.Fatal(until, err)
+	}
+}
+
+func TestClaimSkipsPinnedAndClaimedSessions(t *testing.T) {
+	t.Parallel()
+	q := request{Server: &Server{}}
+	for _, f := range []family{{Claimed: new(int64(1))}, {Scope: new("")}} {
+		if ok, err := q.claim(&f); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+}
+
+type mismatchedFamily struct {
+	DatabaseRefreshTokens
+	change func(*family)
+}
+
+func (s mismatchedFamily) FindFamilyForUpdate(ctx context.Context, guard, id string) (family, error) {
+	row, err := s.DatabaseRefreshTokens.FindFamilyForUpdate(ctx, guard, id)
+	s.change(&row)
+	return row, err
+}
+func TestPinRequiresMatchingFamilyIdentity(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	f.register(t)
+	for name, change := range map[string]func(*family){
+		"different family": func(r *family) { r.ID = "other" },
+		"different user":   func(r *family) { r.UserID++ },
+		"different guard":  func(r *family) { r.GuardName = "other" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f.cfg.RefreshTokens = mismatchedFamily{change: change}
+			if _, err := f.StartSession(t.Context(), 1, []string{}); err == nil || !strings.Contains(err.Error(), "did not persist") {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestChallengeDeadlineAfterWaiting(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	tx, err := f.begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	now := f.nowAt.Unix()
+	token, err := putChallenge(tx, "reset", nil, nil, now, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.nowAt = f.nowAt.Add(time.Second)
+	if _, err := getChallenge(tx, "reset", token, now, true); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("challenge expired while waiting", err)
+	}
+	id := int64(1)
+	if (challenge{userID: &id}).matches(f.Server, id, nil) {
+		t.Fatal("accepted missing session")
 	}
 }

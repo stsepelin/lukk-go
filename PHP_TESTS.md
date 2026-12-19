@@ -69,7 +69,7 @@ The [Go ceremony tests](passkeys_test.go) exercise the same outcomes using an in
 | `Unit/PasskeyAssuranceTest.php` | [Passkey assurance](passkey_assurance_test.go) checks password placeholders, custom providers, credential verification and step-up options. |
 | `Feature/LoginTest.php` | [Login regressions](custom_auth_parity_test.go) cover malformed login data, custom authentication refusal and failed optional password upgrades. |
 | `Feature/TwoFactorTest.php` | [Two-factor behavior](twofactor_parity_test.go) covers missing seeds, stale confirmation, challenge budgets, verification changes, concurrent redemption and session revocation. |
-| `Unit/DatabaseLockoutRepositoryTest.php` | [Counter operations](lockout_parity_test.go) cover release races, retry timing, missing targets, legacy timestamps and pruning. |
+| `Unit/DatabaseLockoutRepositoryTest.php` | [Counter operations](lockout_parity_test.go) cover release races, retry timing, missing targets, legacy timestamps and pruning. [TestReservationRollsBackPendingIdentifierLock](reservation_failure_test.go) checks that a failed reservation rolls back the identifier lock. |
 | `Unit/TokenTest.php`, `Unit/SessionAuthenticationTest.php` | [Signed token boundary comparison](token_boundaries_conformance_test.go) and [session method storage](session_methods_test.go) cover fractional timestamps, numeric strings, invalid Unicode and opaque authentication method names. |
 | `Unit/FormRequestRulesTest.php`, `Unit/RegisterRequestTest.php`, `Unit/ResetPasswordRequestTest.php` | [Validation replay](php_cases_test.go) compares field messages in order. The shared HTTP scenarios also check summaries and response shapes. |
 | `Feature/AccountExportTest.php:289,301`, `Feature/AccountDeletionTest.php:362,376,481,493` | [Account artifacts](account_artifacts_test.go) cover expired requests, absent tables, and custom passkey storage. [Reset storage](reset_repository_test.go) checks the selected database and isolation between accounts. |
@@ -100,7 +100,7 @@ The [Go ceremony tests](passkeys_test.go) exercise the same outcomes using an in
 | `Unit/AmrClaimTest.php`, `Unit/SessionAuthenticationTest.php` | [Method limits and record decoding](session_authentication_test.go) and [repository rotation](sessions_test.go) cover malformed records, old lists, time zero, missing sign-in time, step-up and export. The [live PHP comparison](session_authentication_conformance_test.go) checks the encoded results byte for byte. |
 | `Unit/VerifiedTokenTest.php`, `Isolated/MultiGuardAbilitiesTest.php` | [Verified tokens](verified_token_test.go) cover per-request lookup, active guard selection, ambiguous grants, model identity, database isolation and independent snapshots. |
 
-Two files are specific to PHP tooling. `Unit/OptionalDependencyTest.php` checks Composer suggestions at runtime. Go resolves imports at build time and uses `go mod verify` for module integrity. `Unit/MutationFilterTest.php` checks Pest's filtering expressions. The [Go mutation runner](scripts/mutation.go) uses the Go syntax tree.
+Two files are specific to PHP tooling. `Unit/OptionalDependencyTest.php` checks Composer suggestions at runtime. Go resolves imports at build time and uses `go mod verify` for module integrity. `Unit/MutationFilterTest.php` checks Pest's filtering expressions. The [Go mutation runner](scripts/runner.go) uses the Go syntax tree.
 
 ## Reproducing the comparison
 
@@ -185,7 +185,7 @@ Run `vendor/bin/pest --list-tests --colors=never` in the sibling PHP package to 
 | `Unit/ChallengeTokenTest.php` | 35 | [TestSessionBoundConfirmationAndClaim](routes_test.go) |
 | `Unit/ChallengeTwoFactorTest.php` | 3 | [TestVerifyFactorWithoutMinting](enrollment_test.go) |
 | `Unit/ConfigMergeTest.php` | 3 | [TestGuardKeyInheritance](guard_parity_test.go) |
-| `Unit/DatabaseLockoutRepositoryTest.php` | 32 | [TestDatabaseLockoutParity](lockout_parity_test.go) and [TestReservationRollsBackPendingIdentifierLock](reservation_failure_test.go) |
+| `Unit/DatabaseLockoutRepositoryTest.php` | 32 | [TestDatabaseLockoutParity](lockout_parity_test.go) |
 | `Unit/DatabaseRefreshTokenRepositoryTest.php` | 12 | [TestRotationCannotOverwritePreviousTimestamp](rotation_test.go) |
 | `Unit/DenylistTtlTest.php` | 33 | [TestFamilyDenialLifetimes](issuance_test.go) |
 | `Unit/ExtraGuardRoutesTest.php` | 2 | [TestGuardRouteIsolation](guard_parity_test.go) |

@@ -292,3 +292,23 @@ func TestSubjectProviderBoundaries(t *testing.T) {
 		t.Fatal("returned local primary key instead of public host identity")
 	}
 }
+
+type zeroAccountProvider struct{ DatabaseUsers }
+
+func (zeroAccountProvider) Subject(context.Context, int64) (string, error)        { return "alice", nil }
+func (zeroAccountProvider) ResolveSubject(context.Context, string) (int64, error) { return 0, nil }
+
+func TestMappedAccountRequiresPositiveLocalKey(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	s := &Server{cfg: Config{Users: zeroAccountProvider{}}}
+	if _, err := s.resolveSubject(ctx, "alice"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal(err)
+	}
+	if _, err := s.subjectFor(ctx, 0); err == nil {
+		t.Fatal("zero ID resolved")
+	}
+	if err := (SubjectUsers{}).Bind(ctx, 0, "alice"); err == nil || err.Error() != "invalid public subject mapping" {
+		t.Fatal(err)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,5 +164,169 @@ func TestChallengeDeadlineAfterLock(t *testing.T) {
 				t.Fatal("missed challenge lock", err)
 			}
 		})
+	}
+}
+
+type incompleteOTP struct{ TOTPProvider }
+
+func (incompleteOTP) Generate(string, string) (string, string, error) { return "secret", "", nil }
+func TestPartialEnrollment(t *testing.T) {
+	f := setup(t, func(c *Config) { c.TwoFactor = true; c.OTP = incompleteOTP{} })
+	f.register(t)
+	if _, err := f.EnableTwoFactor(t.Context(), "1"); err == nil || err.Error() != "incomplete two-factor provisioning data" {
+		t.Fatal("missing URI", err)
+	}
+	if _, err := (TOTPProvider{}).Validate(" AAAAAAAAAAAAAAAA", "000000", time.Now()); err == nil {
+		t.Fatal("accepted leading whitespace")
+	}
+}
+
+func TestLockEventSubjectAndForkFailure(t *testing.T) {
+	q := request{Server: &Server{}, a: &account{id: 7, subject: "mapped"}}
+	q.record(Event{Kind: AccountLocked, Purpose: "login"})
+	if q.events[0].Subject != "id:mapped" {
+		t.Fatal("lost mapped lockout subject")
+	}
+	q.cfg.Hooks.OnEvent = func(context.Context, Event) { panic("sensitive") }
+	if err := q.publishCommitted(t.Context(), Event{Kind: RefreshFamilyForked}); err == nil || err.Error() != "refresh fork listener panicked" {
+		t.Fatal("lost listener failure", err)
+	}
+}
+
+type repeatedCode struct {
+	TOTPProvider
+	first, last int64
+}
+
+func (p repeatedCode) Validate(_, code string, at time.Time) (bool, error) {
+	step := at.Unix() / 30
+	return code == "123456" && (step == p.first || step == p.last), nil
+}
+
+func TestConsumedOTPStepCannotMatchAgain(t *testing.T) {
+	t.Parallel()
+	f := setup(t, func(c *Config) { c.TwoFactor = true })
+	current := f.now().Unix() / 30
+	last := current - 1
+	a := &account{handle: secret(), lastStep: &last}
+	a.totp = f.sealImportedFactor(importedSeed, nil, a.handle)
+	tx, err := f.begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	q := request{Server: f.Server, a: a, tx: tx}
+	for _, next := range []int64{current, current + 1} {
+		f.cfg.OTP = repeatedCode{first: last, last: next}
+		if ok, err := q.checkCode("123456"); ok || err != nil {
+			t.Fatal("accepted a code from a consumed step", next, err)
+		}
+	}
+}
+
+func TestTOTPSeedAlphabet(t *testing.T) {
+	t.Parallel()
+	for _, seed := range []string{"AZaz27AZaz27AZaz", "azazazazazazazaz"} {
+		if _, err := (TOTPProvider{}).Validate(seed, "000000", time.Unix(30, 0)); err != nil {
+			t.Fatal("valid Base32 seed rejected", err)
+		}
+	}
+}
+
+type observedOTP struct {
+	TOTPProvider
+	steps []int64
+}
+
+func (o *observedOTP) Validate(_, _ string, at time.Time) (bool, error) {
+	o.steps = append(o.steps, at.Unix()/30)
+	return false, nil
+}
+
+func TestFactorWindowOrder(t *testing.T) {
+	t.Parallel()
+	f := setup(t, func(c *Config) { c.TwoFactor = true })
+	now := f.now().Unix() / 30
+	a := &account{handle: secret()}
+	a.totp = f.sealImportedFactor(importedSeed, nil, a.handle)
+	q := request{Server: f.Server, a: a}
+	otp := &observedOTP{}
+	f.cfg.OTP = otp
+	check := func(code string, steps ...int64) {
+		t.Helper()
+		otp.steps = nil
+		if ok, err := q.checkCode(code); ok || err != nil || !slices.Equal(otp.steps, steps) {
+			t.Fatalf("checked %v want %v, accepted=%v err=%v", otp.steps, steps, ok, err)
+		}
+	}
+	check("")
+	check("000000", now, now-1, now+1)
+	a.lastStep = &now
+	check("000000", now+1)
+}
+
+func TestFactorLockoutAndRecoveryOwner(t *testing.T) {
+	t.Parallel()
+	f := setup(t, func(c *Config) { c.TwoFactor = true })
+	ctx := t.Context()
+	f.register(t)
+	enrollment, err := f.EnableTwoFactor(ctx, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := f.now().Unix()
+	tx, err := f.begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec("UPDATE lukk_users SET confirmed=? WHERE id=1", now); err != nil {
+		t.Fatal(err)
+	}
+	a, err := byID(tx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &observedLockouts{LockoutRepository: f.cfg.Lockouts, row: models.Lockout{Locked: &now}}
+	f.cfg.Lockouts = store
+	f.cfg.LockoutAttempts = 3
+	code := enrollment.RecoveryCodes[0]
+	verify := func(otp, recovery string, prepared recoveryCheck, status, queries int) {
+		t.Helper()
+		store.finds = 0
+		q := request{Server: f.Server, tx: tx, now: now, body: object{"code": otp, "recovery_code": recovery}}
+		_, refusal, err := q.verifyFactor("1", prepared)
+		got := 0
+		if refusal != nil {
+			got = refusal.Status
+		}
+		if err != nil || got != status || store.finds != queries {
+			t.Fatalf("status %d, lookups %d, error %v", got, store.finds, err)
+		}
+	}
+	valid := recoveryCheck{id: a.id, handle: a.handle}
+	otp := &observedOTP{}
+	f.cfg.OTP = otp
+	verify("123456", code, valid, 423, 1)
+	if len(otp.steps) != 0 || store.locks != 0 {
+		t.Fatal("attempt processed while locked", otp.steps, store.locks)
+	}
+	verify("", code, recoveryCheck{id: 2, handle: a.handle}, 422, 0)
+	verify("", code, recoveryCheck{id: a.id, handle: "changed"}, 422, 0)
+	f.cfg.LockoutAttempts = 0
+	verify("123456", "", recoveryCheck{id: 2, handle: a.handle}, 422, 0)
+	verify("", code, valid, 0, 0)
+}
+
+func TestDisableWithoutSeed(t *testing.T) {
+	t.Parallel()
+	f := setup(t, func(c *Config) { c.TwoFactor = true })
+	ctx := t.Context()
+	f.register(t)
+	if _, err := f.db.ExecContext(ctx, "UPDATE lukk_users SET confirmed=? WHERE id=1", f.now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if confirmed, err := f.DisableTwoFactor(ctx, "1", ""); confirmed || err != nil {
+		t.Fatal("missing seed counted as confirmed", err)
 	}
 }

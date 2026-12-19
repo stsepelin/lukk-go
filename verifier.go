@@ -85,7 +85,7 @@ func publicMethod(key any, algorithm string) (jwt.SigningMethod, error) {
 			method = mlDSAMethod{k.Parameters()}
 		}
 	case *rsa.PublicKey:
-		if k != nil && k.N != nil && k.N.Sign() > 0 && k.N.BitLen() >= 2048 && k.E >= 3 && k.E%2 == 1 {
+		if k != nil && k.N != nil && k.N.Sign() == 1 && k.N.BitLen() >= 2048 && k.E >= 3 && k.E%2 == 1 {
 			switch algorithm {
 			case "", "RS256":
 				method = jwt.SigningMethodRS256
@@ -222,7 +222,7 @@ func (s *Server) revokeSessions(ctx context.Context, id int64, subject, except s
 // Custom verifiers authenticate the signature and token type. Lukk retains
 // issuer, audience, time, guard, family and scope checks.
 func (s *Server) verifyAccess(ctx context.Context, raw string, session bool) (*claims, error) {
-	if len(raw) == 0 || len(raw) > 16384 {
+	if !validTokenLength(raw) {
 		return nil, nil
 	}
 	var c *claims

@@ -170,6 +170,29 @@ func TestImportPasskeyAndRecoveryRollback(t *testing.T) {
 		}
 	}
 	key := encrypt(record)
+	for _, identity := range []string{"", id + "\n", enc(make([]byte, 1024))} {
+		r := record
+		r.ID = identity
+		invalid := encrypt(r)
+		invalid.ID = identity
+		run("identity mismatch", invalid)
+	}
+	// At the WebAuthn limit, the identity is valid and processing reaches the public key.
+	boundary := record
+	boundary.ID = enc(make([]byte, 1023))
+	boundary.PublicKey = "!"
+	limitKey := encrypt(boundary)
+	limitKey.ID = boundary.ID
+	run("unsupported passkey public key", limitKey)
+	wrongID := record
+	wrongID.ID = secret()
+	run("identity mismatch", encrypt(wrongID))
+	brokenGUID := record
+	brokenGUID.AAGUID = "00"
+	run("invalid passkey metadata", encrypt(brokenGUID))
+	invalidName := key
+	invalidName.Name = new("bad\x00name")
+	run("invalid passkey metadata", invalidName)
 	run("cannot decode", PHPPasskey{ID: id})
 	other := record
 	other.UserHandle = enc([]byte("43"))
@@ -244,4 +267,111 @@ type badImportOwner struct{ SubjectUsers }
 
 func (badImportOwner) FindByID(context.Context, int64) (models.User, error) {
 	return models.User{ID: 99}, nil
+}
+
+func TestImportCompatibilityBoundaries(t *testing.T) {
+	t.Parallel()
+	f := setup(t, func(c *Config) { importConfig(c); keyConfig(c) })
+	ctx := t.Context()
+	source := phpSource(t)
+	snapshot := PHPSnapshot{Guard: "api", OTPWindow: 10, RPID: "localhost"}
+	if err := f.ImportPHP(ctx, snapshot, source); err != nil {
+		t.Fatal(err)
+	}
+	base := PHPUser{Subject: "42", Name: "User", Username: "user", Email: "a@example.com", PasswordHash: phpHash(t, "password")}
+	for _, tc := range []struct {
+		name, want string
+		change     func(*PHPUser)
+	}{
+		{"name", "invalid subject or name", func(u *PHPUser) { u.Name = "bad\x00name" }},
+		{"verified without email", "missing email", func(u *PHPUser) { u.Email = ""; u.Verified = new(int64(1)); f.cfg.Identifier = "username" }},
+		{"required verification", "missing email", func(u *PHPUser) { u.Email = ""; f.cfg.Identifier = "username"; f.cfg.EmailVerification = true }},
+		{"reset email", "missing email", func(u *PHPUser) { u.Email = ""; f.cfg.Identifier = "username"; f.cfg.PasswordReset = true }},
+		{"bad passkey handle", "incompatible passkey", func(u *PHPUser) { u.Subject = strings.Repeat("x", 44); u.Passkeys = []PHPPasskey{{}} }},
+		{"mismatched RP", "incompatible passkey", func(u *PHPUser) { snapshot.RPID = "other.test"; u.Passkeys = []PHPPasskey{{}} }},
+		{"missing RP", "incompatible passkey", func(u *PHPUser) { snapshot.RPID = ""; u.Passkeys = []PHPPasskey{{}} }},
+		{"disabled factor", "incompatible two-factor", func(u *PHPUser) { f.cfg.TwoFactor = false; u.EncryptedTOTP = source.EncryptString(importedSeed) }},
+		{"malformed seed", "unsupported TOTP secret", func(u *PHPUser) { u.EncryptedTOTP = source.EncryptString(strings.Repeat("!", 32)) }},
+		{"extra newline", "unsupported TOTP secret", func(u *PHPUser) { u.EncryptedTOTP = source.EncryptString(importedSeed + "\n") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, original := f.cfg, snapshot
+			defer func() { f.cfg, snapshot = cfg, original }()
+			u := base
+			tc.change(&u)
+			snapshot.Users = []PHPUser{u}
+			if err := f.ImportPHP(ctx, snapshot, source); err == nil || !strings.HasPrefix(err.Error(), "PHP account 1: "+tc.want) {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestImportFactorPrerequisites(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	source := phpSource(t)
+	f := setup(t, func(c *Config) { importConfig(c); keyConfig(c) })
+	user := PHPUser{Subject: strings.Repeat("x", 43), Passkeys: []PHPPasskey{{ID: "unused"}}}
+	snapshot := PHPSnapshot{Guard: "api", RPID: "localhost", Users: []PHPUser{user}}
+	if err := f.ImportPHP(ctx, snapshot, source); err == nil || !strings.Contains(err.Error(), "cannot decode PHP passkey") {
+		t.Fatal(err)
+	}
+	if err := f.ImportPHP(ctx, snapshot, nil); err == nil || !strings.Contains(err.Error(), "incompatible passkey") {
+		t.Fatal(err)
+	}
+	f.wa = nil
+	if err := f.ImportPHP(ctx, snapshot, source); err == nil || !strings.Contains(err.Error(), "incompatible passkey") {
+		t.Fatal(err)
+	}
+	user = PHPUser{Subject: "42", Email: "a@example.com", PasswordHash: phpHash(t, "password"), EncryptedTOTP: source.EncryptString(importedSeed), RecoveryHashes: make([]string, 100)}
+	snapshot.Users[0] = user
+	if err := f.ImportPHP(ctx, snapshot, source); err == nil || !strings.Contains(err.Error(), "unsupported recovery hash") {
+		t.Fatal(err)
+	}
+}
+
+func TestImportedRecoveryAccountPolicy(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := setup(t, importConfig)
+	source := phpSource(t)
+	code := strings.Repeat("x", 72)
+	hash := phpHash(t, code)
+	user := PHPUser{Subject: "42", Email: "a@example.com", PasswordHash: phpHash(t, "password"), EncryptedTOTP: source.EncryptString(importedSeed), RecoveryHashes: []string{hash}, Confirmed: new(int64(1))}
+	if err := f.ImportPHP(ctx, PHPSnapshot{Guard: "api", Users: []PHPUser{user}}, source); err != nil {
+		t.Fatal(err)
+	}
+	f.cfg.EmailVerification = true
+	for _, blocked := range []bool{true, false} {
+		f.cfg.BlockUnverified = blocked
+		q := request{Server: f.Server}
+		check, err := q.prepareRecovery(ctx, "42", code)
+		if err != nil || (check.match == hash) == blocked {
+			t.Fatal("account policy", blocked, err)
+		}
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	for _, bad := range []string{code + "x", "x\x00"} {
+		if _, err := (recoveryCheck{}).matchHashes(canceled, bad, []string{hash}); err != nil {
+			t.Fatal("invalid code reached hash verifier", err)
+		}
+	}
+	if ok, err := f.UseRecoveryCode(ctx, "42", code); err != nil || !ok {
+		t.Fatal(err)
+	}
+	q := request{Server: f.Server}
+	check, err := q.prepareRecovery(ctx, "42", code)
+	if err != nil || check.id != 0 {
+		t.Fatal("spent last hash still reserved a check", err)
+	}
+	a, err := f.factorOwner(ctx, "42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed, hashes, err := f.openFactor(a)
+	if err != nil || seed != importedSeed || len(hashes) != 0 {
+		t.Fatal("incorrect enrollment after last code", err)
+	}
 }

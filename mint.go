@@ -175,8 +175,11 @@ func (q *request) refreshHash() []byte {
 // A co-issued token without a jti can only be revoked as a family.
 func (s *Server) RevokeAccess(ctx context.Context, token string) error {
 	c, err := s.verifyAccess(ctx, token, true)
-	if err != nil || c == nil {
+	if err != nil {
 		return err
+	}
+	if c == nil {
+		return nil
 	}
 	if c.ID == "" {
 		return errors.New("access token has no jti, use RevokeSession to revoke the family")

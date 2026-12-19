@@ -41,6 +41,9 @@ func TestRegistrationProbePreservesCallerSnapshot(t *testing.T) {
 	if _, err := d.Exec(ctx, "CREATE TABLE lukk_users (email TEXT UNIQUE)"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := d.Exec(ctx, "INSERT INTO lukk_users (email) VALUES (?)", "existing@example.com"); err != nil {
+		t.Fatal(err)
+	}
 	tx, err := d.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -54,6 +57,12 @@ func TestRegistrationProbePreservesCallerSnapshot(t *testing.T) {
 	}
 	if _, err := d.Exec(ctx, "INSERT INTO lukk_users (email) VALUES (?)", email); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := d.Exec(ctx, "DELETE FROM lukk_users WHERE email = ?", "existing@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := registrationExists(caller, model.Query[models.User]().Where("email", "=", "existing@example.com")); err != nil || !found {
+		t.Fatal("ignored existing snapshot row", err)
 	}
 	if found, err := registrationExists(caller, query); err != nil || !found {
 		t.Fatal("missed committed registration", err)
@@ -405,5 +414,94 @@ func TestRegistrationConflictMessage(t *testing.T) {
 	_, err := f.Register(t.Context(), "client", input)
 	if got := requireRefusal(t, err, 422, "email").Fields["email"]; got != taken("email") {
 		t.Error(got)
+	}
+}
+
+func TestUsernameRegistrationChecksOptionalEmail(t *testing.T) {
+	t.Parallel()
+	f := setup(t, func(c *Config) {
+		c.Identifier = "username"
+		c.Hooks.RegistrationRules = func(_ context.Context, in RegistrationInput) (object, error) { return in.Fields, nil }
+	})
+	input := Registration{Name: "User", Username: "user", Email: "bad", Password: "password"}
+	_, err := f.Register(t.Context(), "client", input)
+	requireRefusal(t, err, 422, "email")
+	input.Email = ""
+	if _, err = f.Register(t.Context(), "client", input); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReplacementPolicyStorageLimits(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	calls := 0
+	f.cfg.Identifier = "username"
+	f.cfg.Hooks.RegistrationRules = func(_ context.Context, in RegistrationInput) (object, error) { calls++; return in.Fields, nil }
+	id := strings.Repeat("ü", 255)
+	q := request{Server: f.Server, body: object{"name": id, "username": id, "password": strings.Repeat("p", 72)}}
+	check := func(field, reason string) {
+		t.Helper()
+		calls = 0
+		err := q.applyRegistrationRules(t.Context())
+		var refusal *AuthError
+		if field == "" {
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else if !errors.As(err, &refusal) || !strings.Contains(refusal.Fields[field], reason) {
+			t.Fatalf("expected %s error containing %q, got %#v", field, reason, err)
+		}
+		if calls != 1 {
+			t.Fatalf("unchanged password validated %d times", calls)
+		}
+	}
+	check("", "")
+	q.body["username"] = ""
+	check("username", "identifier")
+	q.body["username"] = id
+	f.cfg.EmailVerification = true
+	check("email", "invalid")
+	f.cfg.EmailVerification = false
+	f.cfg.PasswordReset = true
+	check("email", "invalid")
+	f.cfg.PasswordReset = false
+	q.body["password"] = ""
+	check("password", "72 bytes")
+	f.cfg.PasswordDriver = "argon2id"
+	check("password", "255 characters")
+	f.cfg.Hooks.RegisterUsing = func(context.Context, *models.User, object) error { return nil }
+	check("", "")
+}
+
+func TestRegistrationFieldLimits(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	f.cfg.Hooks.RegisterUsing = func(context.Context, *models.User, object) error { return nil }
+	p := strings.Repeat("a", 255)
+	q := request{Server: f.Server, body: object{"name": true, "email": p, "password": p, "password_confirmation": p}}
+	for _, over := range []bool{false, true} {
+		fields, err := q.passwordErrors(t.Context(), "register")
+		if err != nil || len(fields.Messages("name")) == 0 {
+			t.Fatalf("supplied name validation: %v, %v", fields, err)
+		}
+		for _, key := range []string{"email", "password"} {
+			if strings.Contains(strings.Join(fields.Messages(key), " "), "255 characters") != over {
+				t.Fatalf("%s over=%v: %v", key, over, fields.Messages(key))
+			}
+			q.body[key] = p + "b"
+		}
+	}
+}
+
+func TestLoginDecayFallback(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	f.cfg.Limits = map[string]RateLimit{"login": {DecaySeconds: 7}, "ip": {DecaySeconds: 3}}
+	q := request{Server: f.Server}
+	for key, want := range map[string]int64{"ip:x": 3, "account:x": 7, "other:x": 60} {
+		if _, got := q.rate(key, 1); got != want {
+			t.Errorf("%s decay %d, want %d", key, got, want)
+		}
 	}
 }

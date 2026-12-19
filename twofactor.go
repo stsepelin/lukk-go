@@ -148,7 +148,7 @@ func (q *request) completeChallenge(ctx context.Context) (LoginResult, error) {
 		// of the local account lock while a factor is being checked.
 		if q.cfg.BlockUnverified && q.verifiesEmail() {
 			current, err := byID(q.tx, q.a.id)
-			if errors.Is(err, sql.ErrNoRows) || err == nil && (current.handle != q.a.handle || current.subject != q.a.subject || !hmac.Equal(current.password, q.a.password)) {
+			if errors.Is(err, sql.ErrNoRows) || err == nil && !q.a.sameCredential(current) {
 				return LoginResult{}, invalidFactorChallenge(), nil
 			}
 			if err != nil {
@@ -273,7 +273,7 @@ func (q *request) verifyFactor(subject string, prepared recoveryCheck) (string, 
 		}
 	}
 	// Account throttle is independent of IP and of the number of challenges.
-	if prepared.id != 0 && (prepared.id != q.a.id || prepared.handle != q.a.handle) {
+	if prepared.id != 0 && !q.a.sameOwner(prepared.id, prepared.handle) {
 		return "", bad, nil
 	}
 	if prepared.id == 0 {

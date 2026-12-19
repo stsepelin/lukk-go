@@ -73,3 +73,27 @@ func TestPublicKeyRing(t *testing.T) {
 		t.Fatal("RSA key rotation", err)
 	}
 }
+
+func TestKeyRingRejectsInvalidText(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{SigningKey: key}
+	encoded := publicPEM(t, key)
+	empty := filepath.Join(t.TempDir(), "empty.pem")
+	if err := os.WriteFile(empty, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.SetPublicKeys("active", map[string]string{"active": encoded, "retired": empty}); err != nil {
+		t.Fatal("empty retired key", err)
+	}
+	for _, bad := range []string{"", "\xff"} {
+		if err := cfg.SetPublicKeys(bad, map[string]string{bad: encoded}); err == nil || err.Error() != "active key ID must be non-empty UTF-8" {
+			t.Fatal(err)
+		}
+		if err := cfg.SetPublicKeys("active", map[string]string{"active": encoded, bad: encoded}); err == nil || err.Error() != "invalid public key ID" {
+			t.Fatal(err)
+		}
+	}
+}

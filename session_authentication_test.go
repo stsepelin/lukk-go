@@ -96,3 +96,66 @@ func TestSessionRecordRoundTrip(t *testing.T) {
 		t.Fatal("unordered object became a grant")
 	}
 }
+
+func TestIndexedSessionAuthentication(t *testing.T) {
+	for input, method := range map[string]string{
+		`{"0":"pwd"}`:               "pwd",
+		`{"0":"pwd","amr":["otp"]}`: "otp",
+		`{"0":"pwd","auth_time":0}`: "",
+	} {
+		a := DecodeSessionAuthentication(input)
+		if method == "" {
+			if a.AuthTime == nil || *a.AuthTime != 0 || len(a.Methods) != 0 {
+				t.Fatal(input, a)
+			}
+		} else if len(a.Methods) != 1 || a.Methods[0] != method {
+			t.Fatal(input, a)
+		}
+	}
+	if a := sessionAuthentication(nil, "pwd", 0); a.AuthTime == nil || *a.AuthTime != 0 {
+		t.Fatal(a)
+	}
+}
+
+func TestRecentMFATimestamps(t *testing.T) {
+	q := request{Server: &Server{}, now: 2, claims: &claims{AMR: []string{"mfa"}}}
+	q.cfg.MFAMaxAge = 30
+	q.claims.AuthTime = -1
+	if q.recentMFA() {
+		t.Fatal("negative authentication time")
+	}
+	for _, tc := range []struct {
+		at, stored, created int64
+		want                bool
+	}{
+		{0, 0, 1, true}, {1, 1, 1, true}, {1, 0, 1, false}, {2, 2, 1, false}, {1, -1, 1, false},
+	} {
+		q.claims.AuthTime = tc.at
+		record := SessionAuthentication{AuthTime: &tc.stored}.Encode()
+		q.f = &family{AuthenticationJSON: &record, Created: tc.created}
+		if q.recentMFA() != tc.want {
+			t.Fatal(tc)
+		}
+	}
+}
+
+func TestExactMethodListLimits(t *testing.T) {
+	t.Parallel()
+	if got := phpJSONPrefix("\u0080\uffff", 256); got != `"\u0080\uffff"` {
+		t.Fatal(got)
+	}
+	methods := strings.Split(strings.Repeat("x ", 62)+"x", " ")
+	if got := encodeMethodList(methods); len(got) != 253 {
+		t.Fatalf("63 methods encoded to %d bytes", len(got))
+	}
+	part := strings.Repeat("x", 64)
+	list := []string{part, part, part, strings.Repeat("y", 50) + " "}
+	encoded := encodeMethodList(list)
+	if len(encoded) != 256 || !slices.Equal(DecodeSessionAuthentication(encoded).Methods, list) {
+		t.Fatal("legacy list at the JSON byte limit")
+	}
+	stored, ok := methodsForStorage(list)
+	if !ok || len(stored) != 255 || !slices.Equal(storedMethods(stored), list) {
+		t.Fatal("opaque list at storage limit")
+	}
+}

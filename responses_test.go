@@ -123,7 +123,7 @@ func TestRegisterResponseWithoutSession(t *testing.T) {
 		c.Notify = func(context.Context, string, string, string) error { return nil }
 		c.Responses.Register = func(_ *web.Request, result LoginResult) *web.Response {
 			if result.Pair != nil || !result.RequiresVerification || !result.Registered {
-				t.Fatal("invalid register-only result")
+				t.Error("invalid register-only result")
 			}
 			return web.JSON(object{"check_inbox": true}).WithStatus(202)
 		}
@@ -243,5 +243,50 @@ func TestCookieRendererStatus(t *testing.T) {
 	res = f.sendWithCookie("POST", "/auth/logout", object{}, "", "", cookies[0])
 	if res.Code != 503 || len(res.Result().Cookies()) != 1 || res.Result().Cookies()[0].MaxAge >= 0 {
 		t.Fatal("committed logout must clear the cookie")
+	}
+}
+
+func TestResponseStatusBoundaries(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		op                    string
+		status                int
+		hook, cookie, private bool
+	}{
+		{"login", 0, true, true, false},
+		{"login", 199, false, false, false},
+		{"login", 200, true, true, true},
+		{"login", 299, true, true, true},
+		{"login", 300, false, true, false},
+		{"login", 302, false, true, false},
+		{"email", 302, true, true, false},
+		{"email", 400, false, false, false},
+		{"login", 399, false, true, false},
+		{"login", 400, false, false, false},
+		{"", 200, false, true, true},
+	} {
+		called := false
+		q := request{Server: &Server{}, r: &web.Request{Request: httptest.NewRequest("GET", "/", nil)}, refreshCookie: &http.Cookie{Name: "refresh", Value: "new"}}
+		q.cfg.Hooks.ResponseUsing = func(_ *web.Request, _ string, res *web.Response) *web.Response { called = true; return res }
+		res := q.finishResponse(tc.op, &web.Response{Status: tc.status})
+		if called != tc.hook || (res.Header.Get("Set-Cookie") != "") != tc.cookie || (res.Header.Get("Pragma") == "no-cache") != tc.private {
+			t.Errorf("%s %d: hook %t, headers %v", tc.op, tc.status, called, res.Header)
+		}
+	}
+}
+
+func TestVerificationOwnsItsTransaction(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	incoming := httptest.NewRequest(http.MethodGet, "/auth/email/verify/1/hash", nil)
+	q := request{Server: f.Server, r: &web.Request{Request: incoming}, now: f.now().Unix()}
+	res, err := q.dispatch(public, false, "email", func(q *request) (*web.Response, error) {
+		if q.tx != nil {
+			t.Error("dispatcher already holds the writer during verification")
+		}
+		return web.NoContent(), nil
+	})
+	if err != nil || res == nil || res.Status != http.StatusNoContent {
+		t.Fatal(res, err)
 	}
 }

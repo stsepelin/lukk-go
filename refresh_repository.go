@@ -208,8 +208,12 @@ func ResolveRotationTime(read, now time.Time) int64 {
 		candidate := read.Add(time.Duration(offset-other) * time.Second)
 		// The two instants have the same wall time only if this offset
 		// actually applied at the candidate instant.
-		if _, actual := candidate.Zone(); actual == other && candidate.Unix() <= limit && (latest > limit || candidate.Unix() > latest) {
-			latest = candidate.Unix()
+		if _, actual := candidate.Zone(); actual == other && candidate.Unix() <= limit {
+			if latest > limit {
+				latest = candidate.Unix()
+			} else {
+				latest = max(latest, candidate.Unix())
+			}
 		}
 	}
 	return latest

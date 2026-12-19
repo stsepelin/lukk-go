@@ -15,7 +15,7 @@ import (
 func TestSuiteLayout(t *testing.T) {
 	discovered := map[string]bool{}
 	const format = `{{range .TestGoFiles}}{{$.Dir}}/{{.}}{{"\n"}}{{end}}{{range .XTestGoFiles}}{{$.Dir}}/{{.}}{{"\n"}}{{end}}`
-	for _, tags := range []string{"", "integration", "integration,conformance"} {
+	for _, tags := range []string{"", "integration", "integration,conformance", "mutation"} {
 		out, err := exec.CommandContext(t.Context(), "go", "list", "-tags="+tags, "-f", format, "./...").CombinedOutput()
 		if err != nil {
 			t.Fatalf("go list: %v: %s", err, out)

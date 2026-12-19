@@ -49,6 +49,7 @@ type hostAccounts interface {
 	hostStore() hostStore
 	directory() hostSource
 	existingHostSubjects(context.Context, []string) ([]string, error)
+	linkedSubject(string) (string, error)
 	verifiesEmail() bool
 	createHost(context.Context, models.User, map[string]any) (int64, error)
 	deleteHost(context.Context, string) error
@@ -126,11 +127,7 @@ func (h HostUsers[U]) Subject(ctx context.Context, id int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	subject, ok := strings.CutPrefix(key, h.Namespace+":")
-	if !ok || !safeSubject.MatchString(subject) {
-		return "", sql.ErrNoRows
-	}
-	return subject, nil
+	return h.linkedSubject(key)
 }
 
 func (h HostUsers[U]) ResolveSubject(ctx context.Context, subject string) (int64, error) {
@@ -243,9 +240,9 @@ func (h HostUsers[U]) load(ctx context.Context, id int64, accept func(U) bool) (
 	if state.ProviderKey == nil {
 		return zero, sql.ErrNoRows
 	}
-	subject, ok := strings.CutPrefix(*state.ProviderKey, h.Namespace+":")
-	if !ok || !safeSubject.MatchString(subject) {
-		return zero, sql.ErrNoRows
+	subject, err := h.linkedSubject(*state.ProviderKey)
+	if err != nil {
+		return zero, err
 	}
 	user, err := h.host(h.directory().context(ctx), subject)
 	if err != nil {
@@ -379,4 +376,12 @@ func (h HostUsers[U]) existingHostSubjects(ctx context.Context, ids []string) ([
 		found = append(found, row.AuthIdentifier())
 	}
 	return found, nil
+}
+
+func (h HostUsers[U]) linkedSubject(key string) (string, error) {
+	subject, ok := strings.CutPrefix(key, h.Namespace+":")
+	if !ok || !safeSubject.MatchString(subject) {
+		return "", sql.ErrNoRows
+	}
+	return subject, nil
 }

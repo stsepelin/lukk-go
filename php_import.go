@@ -122,7 +122,10 @@ func (q *request) importPHPUser(users subjectBinder, r PHPUser, rp string, windo
 			return errors.New("cannot decrypt TOTP secret")
 		}
 		raw, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(seed)
-		if err != nil || len(raw) != 20 || len(seed) != 32 {
+		if err != nil {
+			return errors.New("unsupported TOTP secret")
+		}
+		if len(raw) != 20 || len(seed) != 32 {
 			return errors.New("unsupported TOTP secret")
 		}
 		for _, hash := range r.RecoveryHashes {

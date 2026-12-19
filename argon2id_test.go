@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Created with PHP password_hash("lukk test", PASSWORD_ARGON2ID, ...).
@@ -67,5 +69,28 @@ func TestArgon2idAdmissionCancellation(t *testing.T) {
 	}
 	if passwordChecker(ctx)("lukk test", legacyArgon) {
 		t.Fatal("cancelled verification succeeded")
+	}
+}
+
+func TestPasswordParameterEdges(t *testing.T) {
+	if !(Argon2idOptions{32, 1, 4}).supported() {
+		t.Fatal("minimum memory per lane excluded")
+	}
+	old := Argon2idOptions{65536, 3, 1}
+	for _, next := range []Argon2idOptions{{65536, 4, 1}, {65537, 3, 1}, {65536, 3, 2}} {
+		if !next.upgrades(old) {
+			t.Errorf("single parameter upgrade rejected: %v", next)
+		}
+	}
+	// bcrypt only consumes its first 72 bytes. Never accept a longer spelling
+	// that shares the prefix, including for imported recovery codes.
+	candidate := strings.Repeat("a", 72)
+	hash, err := bcrypt.GenerateFromPassword([]byte(candidate), 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := passwordChecker(t.Context())
+	if !check(candidate, string(hash)) || check(candidate+"b", string(hash)) {
+		t.Fatal("incorrect bcrypt length boundary")
 	}
 }

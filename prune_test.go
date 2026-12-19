@@ -118,7 +118,11 @@ func TestPruneChangedFamily(t *testing.T) {
 	f.register(t)
 	f.nowAt = f.nowAt.Add(time.Duration(f.cfg.RefreshTTL+1) * time.Second)
 	ctx := f.db.Context(t.Context())
-	if _, err := db.Exec(ctx, "CREATE TRIGGER keep_family BEFORE DELETE ON lukk_families BEGIN SELECT RAISE(IGNORE); END"); err != nil {
+	// Fail a repeated delete instead of waiting indefinitely for a missing progress check.
+	if _, err := db.Exec(ctx, "CREATE TABLE prune_attempts (id TEXT PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "CREATE TRIGGER keep_family BEFORE DELETE ON lukk_families BEGIN INSERT INTO prune_attempts VALUES(OLD.id); SELECT RAISE(IGNORE); END"); err != nil {
 		t.Fatal(err)
 	}
 	if report, err := f.PruneWithReport(ctx, 1); err == nil || !strings.Contains(err.Error(), "expired family changed") || report != (PruneReport{}) {
@@ -178,6 +182,12 @@ func TestPruneRefusesAmbiguousOwnership(t *testing.T) {
 	if report, err := f.PruneWithReport(ctx, 1); err != nil || report.Passkeys != 0 {
 		t.Fatal("wrong namespace", report, err)
 	}
+	if _, err := db.Exec(ctx, "UPDATE lukk_users SET provider_key='members:bad/id' WHERE id=?", user.ID); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := f.PruneWithReport(ctx, 1); err != nil || report.Passkeys != 0 {
+		t.Fatal("invalid host link", report, err)
+	}
 	if _, err := db.Exec(ctx, "UPDATE lukk_users SET provider_key='members:1' WHERE id=?", user.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -190,6 +200,18 @@ func TestPruneRefusesAmbiguousOwnership(t *testing.T) {
 	}
 	f.cfg.Users = members
 	createHostTables(t, ctx)
+	if _, err := db.Exec(ctx, "INSERT INTO host_members (id,name,email,password) VALUES (1,'Member','member@example.com','unused')"); err != nil {
+		t.Fatal(err)
+	}
+	if report, err := f.PruneWithReport(ctx, 1); err != nil || report.Passkeys != 0 {
+		t.Fatal("removed a live member credential", report, err)
+	}
+	if _, err := f.cfg.Passkeys.FindByCredentialID(ctx, "orphan"); err != nil {
+		t.Fatal("live credential lost", err)
+	}
+	if _, err := db.Exec(ctx, "DELETE FROM host_members WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Exec(ctx, "CREATE TRIGGER retain_key BEFORE DELETE ON lukk_credentials BEGIN SELECT RAISE(ABORT, 'frozen'); END"); err != nil {
 		t.Fatal(err)
 	}

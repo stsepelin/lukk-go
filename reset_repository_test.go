@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"log/slog"
 	"net/url"
 	"strings"
 	"testing"
@@ -335,7 +336,6 @@ func TestResetStoreAddressChange(t *testing.T) {
 }
 
 func TestPasswordChangeUsesSelectedBroker(t *testing.T) {
-	t.Parallel()
 	ctx := t.Context()
 	f, in := resetFixture(t, nil, 60)
 	local := f.db.Context(ctx)
@@ -369,7 +369,14 @@ func TestPasswordChangeUsesSelectedBroker(t *testing.T) {
 	if _, err := db.Exec(local, "CREATE TRIGGER unavailable BEFORE DELETE ON broker_tokens BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
 		t.Fatal(err)
 	}
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(old)
 	change("after-publish", "broker-offline")
+	if !strings.Contains(logs.String(), "could not invalidate a pending reset") {
+		t.Fatal("missing broker outage diagnostic")
+	}
 	if login, err := f.Attempt(ctx, "client", in.Email, "broker-offline"); err != nil || login.Pair == nil {
 		t.Fatal("password change lost", err)
 	}
@@ -470,5 +477,81 @@ func checkResetRevocationSnapshot(t *testing.T, d *db.DB) {
 	var revoked bool
 	if err = f.row(ctx, "SELECT revoked IS NOT NULL FROM lukk_families WHERE id=?", familyID).Scan(&revoked); err != nil || !revoked || denies.families[familyID].IsZero() {
 		t.Fatal("password reset missed session committed before account lock", err)
+	}
+}
+
+func TestResetRecordValidationBeforeReplacement(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	f.register(t)
+	ctx := f.db.Context(t.Context())
+	store := DatabaseResetTokens{}
+	record := models.Challenge{Digest: digest("secret"), Payload: digest("user@example.com"), Kind: "reset", UserID: new(int64(1)), Created: 10, Expires: 11}
+	if err := store.Replace(ctx, record); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*models.Challenge){
+		"no owner":        func(r *models.Challenge) { r.UserID = nil },
+		"zero owner":      func(r *models.Challenge) { r.UserID = new(int64) },
+		"wrong kind":      func(r *models.Challenge) { r.Kind = "otp" },
+		"invalid digest":  func(r *models.Challenge) { r.Digest = r.Digest[:31] },
+		"invalid payload": func(r *models.Challenge) { r.Payload = r.Payload[:31] },
+		"no lifetime":     func(r *models.Challenge) { r.Expires = r.Created },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := record
+			change(&r)
+			if err := store.Replace(ctx, r); err == nil || err.Error() != "invalid password reset record" {
+				t.Fatal(err)
+			}
+			if id, err := store.Owner(ctx, record.Digest); err != nil || id != 1 {
+				t.Fatal("lost existing token", id, err)
+			}
+		})
+	}
+}
+
+func TestResetStoreBoundaries(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	tx, err := f.begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	cfg := testConfig()
+	cfg.ResetDatabase = tx.DB
+	if err := cfg.validateResetStore(); err == nil || err.Error() != "reset database must be a pool without a named connection" {
+		t.Fatal(err)
+	}
+	cfg.ResetDatabase = f.db
+	cfg.ResetConnection = "conflict"
+	if err := cfg.validateResetStore(); err == nil || err.Error() != "reset database must be a pool without a named connection" {
+		t.Fatal(err)
+	}
+	if err := (DatabaseResetTokens{Table: brokerTable}).DeleteForUser(tx.ctx, 1); err != nil {
+		t.Fatal("missing broker table", err)
+	}
+}
+
+func TestNoResetThrottleAfterClockRollback(t *testing.T) {
+	t.Parallel()
+	sent := 0
+	f := setup(t, func(c *Config) {
+		c.PasswordReset = true
+		c.NoResetThrottle = true
+		c.ResetTimebox = time.Millisecond
+		c.ResetURL = c.Issuer + "/reset"
+		c.Notify = func(context.Context, string, string, string) error { sent++; return nil }
+	})
+	f.register(t)
+	for range 2 {
+		if err := f.SendResetLink(t.Context(), "client", "user@example.com"); err != nil {
+			t.Fatal(err)
+		}
+		f.nowAt = f.nowAt.Add(-time.Second)
+	}
+	if sent != 2 {
+		t.Fatal("disabled throttle suppressed request", sent)
 	}
 }

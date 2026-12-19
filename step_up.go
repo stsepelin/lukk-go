@@ -92,7 +92,7 @@ func (q *request) passwordAction(ctx context.Context, op string) (string, error)
 	}
 	var proof string
 	initialID := q.a.id
-	recheck := len(q.checked) > 0 && !q.partialMatch
+	recheck := q.canRecheckPassword()
 	apply := func() (*AuthError, error) {
 		if q.a.id != initialID {
 			return unauthenticatedError(), nil
@@ -124,8 +124,7 @@ func (q *request) passwordAction(ctx context.Context, op string) (string, error)
 		// A deletion between verifying the current password and the write
 		// is a failed password change. A missing subject alone isn't enough:
 		// the mapping may have changed while the original account still exists.
-		var refusal *AuthError
-		if op == "password" && recheck && q.a == nil && errors.As(err, &refusal) && refusal.Status == 401 {
+		if q.missingPasswordOwner(op, recheck, err) {
 			if _, lookup := q.cfg.Users.FindByID(q.db.Writer().Context(ctx), initialID); errors.Is(lookup, sql.ErrNoRows) {
 				return "", validationError(fieldErrors{field: "The provided password is incorrect."})
 			}
@@ -147,4 +146,12 @@ func confirmPassword(q *request) (*web.Response, error) {
 func changePassword(q *request) (*web.Response, error) {
 	_, err := q.passwordAction(q.r, "password")
 	return actionResponse(web.JSON(object{"status": "password-changed"}), err)
+}
+
+// Only a complete password match can be retried after a concurrent rehash.
+func (q *request) canRecheckPassword() bool { return q.hasCheckedPassword() && !q.partialMatch }
+
+func (q *request) missingPasswordOwner(op string, recheck bool, err error) bool {
+	var refusal *AuthError
+	return op == "password" && recheck && q.a == nil && errors.As(err, &refusal) && refusal.Status == 401
 }

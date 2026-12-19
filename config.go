@@ -387,7 +387,7 @@ func configure(c Config) (*Server, error) {
 		if kid == "" || kid == c.KeyID {
 			return nil, errors.New("invalid previous key ID")
 		}
-		if method, err := publicMethod(pub, s.method.Alg()); err != nil || method != s.method {
+		if _, err := publicMethod(pub, s.method.Alg()); err != nil {
 			return nil, errors.New("invalid previous verification key")
 		}
 		s.keys[kid] = pub

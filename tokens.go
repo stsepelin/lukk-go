@@ -179,7 +179,7 @@ func (c *claims) UnmarshalJSON(data []byte) error {
 			delete(raw, name)
 		}
 	}
-	if len(raw) > 0 {
+	if len(raw) != 0 {
 		c.Extra = raw
 	}
 	// A non-string scope grants nothing. Only a literal true establishes
@@ -273,7 +273,7 @@ func (s *Server) sign(ctx context.Context, a *account, f *family, now int64, m *
 		if c.Scope != "" {
 			fields["scope"] = c.Scope
 		}
-		if len(c.AMR) > 0 {
+		if len(c.AMR) != 0 {
 			fields["amr"] = c.AMR
 		}
 		for k, v := range m.extra {
@@ -303,7 +303,7 @@ func (s *Server) verify(raw string) *claims {
 }
 
 func (s *Server) parse(raw string) *claims {
-	if len(raw) == 0 || len(raw) > 16384 {
+	if !validTokenLength(raw) {
 		return nil
 	}
 	// jwt/v5 decodes headers with encoding/json v1, which replaces malformed
@@ -314,28 +314,33 @@ func (s *Server) parse(raw string) *claims {
 		return nil
 	}
 	var c claims
-	t, err := jwt.ParseWithClaims(raw, &c, func(t *jwt.Token) (any, error) {
-		kid, isString := t.Header["kid"].(string)
-		if t.Header["kid"] != nil && !isString {
-			return nil, errors.New("invalid key ID")
-		}
-		// A symmetric verifier has exactly one pinned key. PHP treats
-		// a string kid as advisory only when there is no key set.
-		if _, symmetric := s.method.(*jwt.SigningMethodHMAC); symmetric {
-			kid = ""
-		}
-		typ, _ := t.Header["typ"].(string)
-		typ = strings.ToLower(typ)
-		key, ok := s.keys[kid]
-		if !ok || t.Method != s.method || (typ != "at+jwt" && typ != "application/at+jwt") || t.Header["crit"] != nil {
-			return nil, errors.New("invalid access token header")
-		}
-		return key, nil
-	}, jwt.WithValidMethods([]string{s.method.Alg()}), jwt.WithIssuer(s.cfg.Issuer), jwt.WithAudience(s.audiences()...), jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithTimeFunc(s.now), jwt.WithLeeway(s.Leeway()), jwt.WithStrictDecoding())
-	if err != nil || !t.Valid || c.Subject == "" {
+	t, err := jwt.ParseWithClaims(raw, &c, s.verificationKey, jwt.WithValidMethods([]string{s.method.Alg()}), jwt.WithIssuer(s.cfg.Issuer), jwt.WithAudience(s.audiences()...), jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithTimeFunc(s.now), jwt.WithLeeway(s.Leeway()), jwt.WithStrictDecoding())
+	if err != nil {
+		return nil
+	}
+	if !t.Valid || c.Subject == "" {
 		return nil
 	}
 	return &c
+}
+
+func (s *Server) verificationKey(t *jwt.Token) (any, error) {
+	kid, isString := t.Header["kid"].(string)
+	if t.Header["kid"] != nil && !isString {
+		return nil, errors.New("invalid key ID")
+	}
+	// A symmetric verifier has exactly one pinned key. PHP treats
+	// a string kid as advisory only when there is no key set.
+	if _, symmetric := s.method.(*jwt.SigningMethodHMAC); symmetric {
+		kid = ""
+	}
+	typ, _ := t.Header["typ"].(string)
+	typ = strings.ToLower(typ)
+	key, ok := s.keys[kid]
+	if !ok || t.Method != s.method || (typ != "at+jwt" && typ != "application/at+jwt") || t.Header["crit"] != nil {
+		return nil, errors.New("invalid access token header")
+	}
+	return key, nil
 }
 
 // JWKS serves public verification keys in stable key ID order.
@@ -409,3 +414,5 @@ func (original *claims) snapshot() *claims {
 	}
 	return &c
 }
+
+func validTokenLength(raw string) bool { return raw != "" && len(raw) <= 16384 }

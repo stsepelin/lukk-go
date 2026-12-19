@@ -1,5 +1,5 @@
 name: Go backend
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 
@@ -21,7 +21,26 @@ jobs:
           go mod tidy -diff
           go vet -tags 'integration conformance' ./...
           go build ./...
+          go vet -tags mutation ./scripts
+          go test -tags mutation ./scripts
       - name: Enforce full statement coverage with SQLite, PostgreSQL, MySQL and MariaDB
         run: scripts/databases.sh --mariadb --coverage
-      - name: Check policy mutations
-        run: go run scripts/mutation.go
+
+  mutations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+      - name: Check all Go mutations
+        run: go run -tags mutation ./scripts -report "$RUNNER_TEMP/mutations.json"
+      - name: Summarize mutation results
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/mutations.json"; then
+            jq -r 'group_by(.Status)[] | "- \(.[0].Status) \(length)"' "$RUNNER_TEMP/mutations.json" >> "$GITHUB_STEP_SUMMARY"
+          fi

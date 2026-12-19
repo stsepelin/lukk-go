@@ -68,7 +68,7 @@ func methodsForStorage(methods []string) (string, bool) {
 // Recheck a repository's output before minting a successor or exporting
 // it. Accept only the exact representation the writer would have stored.
 func storedMethods(stored string) []string {
-	if stored == "" || len(stored) >= maxMethodsJSON {
+	if len(stored) > maxMethodsJSON-1 {
 		return nil
 	}
 	var methods []string
@@ -93,7 +93,8 @@ type SessionAuthentication struct {
 // PHP's json_encode escapes slashes and writes non-ASCII runes as UTF-16
 // escapes. These bytes count toward the limit, including surrogate pairs.
 func encodeMethodList(list []string) string {
-	if len(list) == 0 || len(list) > maxMethodsJSON/4 {
+	// Even a list of one-byte methods needs four bytes per entry plus the last bracket.
+	if len(list) == 0 || len(list) > (maxMethodsJSON-1)/4 {
 		return ""
 	}
 	for _, m := range list {

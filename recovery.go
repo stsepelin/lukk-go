@@ -67,7 +67,7 @@ func (s *Server) UseRecoveryCode(ctx context.Context, subject, code string) (boo
 	q := request{Server: s}
 	var spent bool
 	err = q.withFactor(ctx, subject, func() error {
-		if q.a.id != a.id || q.a.handle != a.handle {
+		if !q.a.sameOwner(a.id, a.handle) {
 			return nil
 		}
 		var err error

@@ -379,7 +379,7 @@ func RunCommand(ctx context.Context, s *Server, args []string, c *console.Consol
 		cmd := releaseCommand{}
 		cmd.Flags(flags)
 		rest := args[1:]
-		if len(rest) > 1 && !strings.HasPrefix(rest[0], "-") {
+		if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 			rest = append(append([]string{}, rest[1:]...), rest[0])
 		}
 		if err := flags.Parse(rest); err != nil {

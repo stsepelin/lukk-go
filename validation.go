@@ -162,7 +162,7 @@ func (q *request) emailRules(fields *validation.Errors, registration bool) {
 	// rule below always rejects it before any lookup can take place.
 	local, domain, hasDomain := strings.Cut(email, "@")
 	syntax := email
-	if hasDomain && strings.ContainsRune(local, 0) {
+	if hasDomain {
 		syntax = strings.ReplaceAll(local, "\x00", "") + "@" + domain
 	}
 	if !ok || !emailSyntax(syntax) {

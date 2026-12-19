@@ -4,6 +4,8 @@ package lukk
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -202,5 +204,154 @@ func TestSessionEvidenceRequiresValidUnicode(t *testing.T) {
 		if c := f.verify(pair.AccessToken); c == nil || c.AuthTime != -1 || c.AMR != nil {
 			t.Fatal("malformed evidence survived rotation")
 		}
+	}
+}
+
+func TestAccessTokenBoundaries(t *testing.T) {
+	t.Parallel()
+	for length, want := range map[int]bool{0: false, 1: true, 16384: true, 16385: false} {
+		if validTokenLength(strings.Repeat("x", length)) != want {
+			t.Errorf("length %d", length)
+		}
+	}
+	for input, count := range map[string]int{`{"sub":"1"}`: 0, `{"sub":"1","custom":7}`: 1} {
+		var c claims
+		if err := json.Unmarshal([]byte(input), &c); err != nil || len(c.Extra) != count || (c.Extra == nil) != (count == 0) {
+			t.Fatalf("extra claims %#v, %v", c.Extra, err)
+		}
+	}
+	f := setup(t, nil)
+	token := jwt.New(f.method)
+	token.Header["typ"] = "at+jwt"
+	if _, err := f.verificationKey(token); err != nil {
+		t.Fatal(err)
+	}
+	token.Method = jwt.SigningMethodRS256
+	if _, err := f.verificationKey(token); err == nil {
+		t.Fatal("mismatched method")
+	}
+	token.Method = f.method
+	f.keys = nil
+	if _, err := f.verificationKey(token); err == nil {
+		t.Fatal("missing verification key")
+	}
+}
+
+func TestApplicationClaimsWireShape(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	now := f.now().Unix()
+	a := &account{subject: "1"}
+	for _, pinned := range []bool{false, true} {
+		family := &family{ID: "family", Created: now}
+		m := &mintData{extra: object{"custom": true}, legacyScope: 42}
+		if pinned {
+			family.Scope = new("")
+		} else {
+			m.derived = new("")
+		}
+		raw, err := f.sign(t.Context(), a, family, now, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var payload jwt.MapClaims = jwt.MapClaims{}
+		if _, _, err = jwt.NewParser().ParseUnverified(raw, payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload["aud"] != "lukk" || payload["custom"] != true || payload["scope"] != nil || payload["amr"] != nil || (payload["pin"] == true) != pinned {
+			t.Fatalf("unexpected claims %v", payload)
+		}
+	}
+}
+
+func TestVerificationAndRevocationErrors(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	raw, _ := f.register(t)
+	if err := f.RevokeAccess(t.Context(), "unknown"); err != nil {
+		t.Fatal("unknown tokens should be ignored", err)
+	}
+	c := f.verify(raw)
+	c.IssuedAt = jwt.NewNumericDate(time.Unix(0, 0))
+	f.cfg.TokenVerifier = verifyFunc(func(context.Context, string) (*AccessClaims, error) { return c, nil })
+	ctx := t.Context()
+	if verified, err := f.verifyAccess(ctx, raw, true); err != nil || verified == nil {
+		t.Fatal("epoch issuance rejected", err)
+	}
+	unavailable := errors.New("store unavailable")
+	store := &sharedRevocations{readErr: unavailable, families: map[string]time.Time{}}
+	f.cfg.Denylist = store
+	if verified, err := f.verifyAccess(ctx, raw, true); verified != nil || !errors.Is(err, unavailable) {
+		t.Fatal("revocation lookup error lost", err)
+	}
+	if err := f.RevokeAccess(ctx, raw); !errors.Is(err, unavailable) {
+		t.Fatal(err)
+	}
+	store.readErr = nil
+	store.writeErr = unavailable
+	q := request{Server: f.Server, now: f.now().Unix()}
+	if spent, err := q.spendBearer(ctx, raw); spent || !errors.Is(err, unavailable) {
+		t.Fatal("failed publication counted as spent", spent, err)
+	}
+	store.writeErr = nil
+	if spent, err := q.spendBearer(ctx, raw); !spent || err != nil {
+		t.Fatal("retry failed", spent, err)
+	}
+}
+
+type familyPublicationLog struct {
+	*sharedRevocations
+	ids []string
+}
+
+func (d *familyPublicationLog) RevokeFamily(_ context.Context, id string, _ time.Time) error {
+	d.ids = append(d.ids, id)
+	return nil
+}
+
+func TestLocalRevocationPublishedOnce(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	raw, _ := f.register(t)
+	c := f.verify(raw)
+	store := &familyPublicationLog{sharedRevocations: &sharedRevocations{}}
+	f.cfg.Denylist = store
+	q := request{Server: f.Server, claims: c, a: &account{id: 1}, f: &family{ID: c.Family}, now: f.now().Unix()}
+	if err := q.withTransaction(t.Context(), func() error {
+		refusal, err := q.revokeFromSession(false)
+		if refusal != nil {
+			t.Error(refusal)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.ids) != 1 || store.ids[0] != c.Family {
+		t.Fatal(store.ids)
+	}
+}
+
+func TestMissingTokenSubject(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	raw, err := f.sign(t.Context(), &account{}, &family{ID: "family"}, f.now().Unix(), &mintData{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.parse(raw) != nil {
+		t.Fatal("accepted signed token with empty subject")
+	}
+}
+
+func TestSuccessfulLogoutDoesNotChargeMisses(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	_, refresh := f.register(t)
+	ctx := t.Context()
+	if _, err := f.db.ExecContext(ctx, "CREATE TRIGGER reject_charge BEFORE UPDATE ON lukk_limits BEGIN SELECT RAISE(ABORT, 'unexpected charge'); END"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.EndSession(ctx, "", []string{refresh}, "client"); err != nil {
+		t.Fatal(err)
 	}
 }

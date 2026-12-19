@@ -198,3 +198,8 @@ func (s *Server) setAbilities(ctx context.Context, userID int64, subject string,
 		return err
 	})
 }
+
+// A recycled numeric ID must not inherit another account's recovery proof.
+func (a *account) sameOwner(id int64, handle string) bool {
+	return a.id == id && a.handle == handle
+}

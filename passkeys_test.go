@@ -538,3 +538,135 @@ func TestPasskeyConfirmationHandle(t *testing.T) {
 		}
 	}
 }
+
+type unverifiedRegistration struct{ WebAuthnCeremony }
+
+func (c unverifiedRegistration) CreateCredential(u webauthn.User, s webauthn.SessionData, r *protocol.ParsedCredentialCreationData) (*webauthn.Credential, error) {
+	k, err := c.WebAuthnCeremony.CreateCredential(u, s, r)
+	if k != nil {
+		k.Flags.UserVerified = false
+	}
+	return k, err
+}
+
+func TestRegistrationEnforcesUserVerificationAfterCeremony(t *testing.T) {
+	t.Parallel()
+	f := setup(t, func(c *Config) { keyConfig(c); c.UserVerification = "required" })
+	key, access, proof := keyAccount(t, f)
+	original := f.wa
+	f.wa = unverifiedRegistration{original}
+	requireRefusal(t, key.enroll(t, f, access, proof), 422, "credential")
+	f.wa = original
+	if err := key.enroll(t, f, access, proof); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type emptyCeremonyResult struct{ WebAuthnCeremony }
+
+func (emptyCeremonyResult) CreateCredential(webauthn.User, webauthn.SessionData, *protocol.ParsedCredentialCreationData) (*webauthn.Credential, error) {
+	return nil, nil
+}
+func (emptyCeremonyResult) ValidateLogin(webauthn.User, webauthn.SessionData, *protocol.ParsedCredentialAssertionData) (*webauthn.Credential, error) {
+	return nil, nil
+}
+
+func TestPasskeyCeremonyResultChecks(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	f := setup(t, keyConfig)
+	key, access, proof := keyAccount(t, f)
+	original := f.wa
+	f.wa = emptyCeremonyResult{original}
+	requireRefusal(t, key.enroll(t, f, access, proof), 422, "credential")
+	f.wa = original
+	key.id = make([]byte, 191) // Exactly 255 unpadded base64url characters.
+	opts, err := f.StartPasskeyRegistration(ctx, access, proof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.FinishPasskeyRegistration(ctx, access, proof, "", key.wire(t, opts.Challenge, true)); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := f.cfg.Passkeys.AllForUser(f.db.Context(ctx), 1)
+	if err != nil || len(saved) != 1 || saved[0].Name != nil {
+		t.Fatal("unnamed credential was not stored as NULL", err)
+	}
+	f.wa = emptyCeremonyResult{original}
+	_, err = f.FinishPasskeyConfirmation(ctx, "client", access, key.assertion(t, f, access))
+	requireRefusal(t, err, 422, "credential")
+}
+
+type unexpectedAssertion struct {
+	WebAuthnCeremony
+	t *testing.T
+}
+
+func (c unexpectedAssertion) ValidateLogin(webauthn.User, webauthn.SessionData, *protocol.ParsedCredentialAssertionData) (*webauthn.Credential, error) {
+	c.t.Error("disallowed assertion reached the ceremony")
+	return nil, nil
+}
+
+func TestPasskeyStepUpRequiresOriginalAllowList(t *testing.T) {
+	t.Parallel()
+	f := setup(t, keyConfig)
+	key, access, proof := keyAccount(t, f)
+	pending := key.assertion(t, f, access)
+	if err := key.enroll(t, f, access, proof); err != nil {
+		t.Fatal(err)
+	}
+	f.wa = unexpectedAssertion{f.wa, t}
+	_, err := f.FinishPasskeyConfirmation(t.Context(), "client", access, pending)
+	requireRefusal(t, err, 422, "credential")
+}
+
+type invalidCredentialStore struct {
+	DatabasePasskeys
+	rows []models.Passkey
+}
+
+func (s invalidCredentialStore) AllForUser(context.Context, int64) ([]models.Passkey, error) {
+	return s.rows, nil
+}
+func (s invalidCredentialStore) CredentialIDsFor(context.Context, int64) ([]string, error) {
+	return []string{"", "!", "AQ"}, nil
+}
+
+func TestUnreadableCredentialDescriptors(t *testing.T) {
+	t.Parallel()
+	f := setup(t, keyConfig)
+	tx, err := f.begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	q := request{Server: f.Server, a: &account{id: 1, handle: "account"}, tx: tx}
+	// A JSON decoder may populate the ID before returning an error.
+	sealed := q.box.Seal(nil, nil, []byte(`{"ID":"AQ==","publicKey":42}`), []byte("account:AQ"))
+	mismatch := q.box.Seal(nil, nil, []byte(`{"id":"Aw=="}`), []byte("account:Ag"))
+	q.cfg.Passkeys = invalidCredentialStore{rows: []models.Passkey{{ID: "AQ", Credential: sealed, UserID: 1}, {ID: "Ag", Credential: mismatch, UserID: 1}}}
+	u, err := q.credentials()
+	if err != nil || len(u.credentials) != 0 {
+		t.Fatal("invalid credential loaded", err)
+	}
+	descriptors, err := q.passkeyDescriptors(u)
+	if err != nil || len(descriptors) != 1 || string(descriptors[0].CredentialID) != "\x01" {
+		t.Fatal(descriptors, err)
+	}
+	for _, response := range []object{{}, {"transports": []any{"usb", 1}}} {
+		q.body = object{"credential": object{"response": response}}
+		raw, err := q.credentialJSON()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result struct{ Response object }
+		if err = json.Unmarshal(raw, &result); err != nil {
+			t.Fatal(err)
+		}
+		_, sent := response["transports"]
+		_, included := result.Response["transports"]
+		if sent != included {
+			t.Fatal(string(raw))
+		}
+	}
+}

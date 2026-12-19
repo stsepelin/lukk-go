@@ -324,7 +324,10 @@ func (q *request) runTransaction(ctx context.Context, begin func(context.Context
 		return err
 	}
 	q.tx = nil
-	if q.db.InTransaction() && (q.after != nil || len(q.events)+len(q.frameworkEvents) != 0) {
+	if !q.hasAfterCommitWork() {
+		return nil
+	}
+	if q.db.InTransaction() {
 		// Releasing a savepoint leaves the caller free to roll back. Capture
 		// just this batch before another operation can reuse the request.
 		pending := request{Server: q.Server, events: q.events, frameworkEvents: q.frameworkEvents, after: q.after}
@@ -450,4 +453,8 @@ func (q *request) principal() Principal {
 }
 func (q *request) identity() Principal {
 	return Principal{server: q.Server, Guard: q.cfg.Guard, ID: q.a.id, Subject: q.a.subject, Email: q.a.email, Username: q.a.username, Name: q.a.name, Verified: q.a.verified}
+}
+
+func (q *request) hasAfterCommitWork() bool {
+	return q.after != nil || len(q.events) != 0 || len(q.frameworkEvents) != 0
 }

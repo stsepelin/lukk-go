@@ -27,6 +27,10 @@ func mailSink(t *testing.T) <-chan string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { l.Close() })
+	// A notifier that returns success without dialing must fail the delivery check.
+	if err := l.(*net.TCPListener).SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	host, port, _ := net.SplitHostPort(l.Addr().String())
 	t.Setenv("MAIL_HOST", host)
 	t.Setenv("MAIL_PORT", port)
@@ -196,4 +200,20 @@ func TestVerificationLinkFromStandaloneMail(t *testing.T) {
 	}
 	call("GET", link.RequestURI(), 204)
 	call("POST", "/auth/login", 200)
+}
+
+func TestMinimumVerificationExpiry(t *testing.T) {
+	t.Setenv("LUKK_VERIFY_EXPIRE", "1")
+	t.Setenv("MAIL_HOST", "127.0.0.1")
+	t.Setenv("MAIL_PORT", "2525")
+	t.Setenv("MAIL_USERNAME", "")
+	t.Setenv("MAIL_PASSWORD", "")
+	t.Setenv("MAIL_FROM_ADDRESS", "test@example.com")
+	c := lukk.Config{EmailVerification: true}
+	if err := configureNotifications(&c); err != nil || c.VerificationTTL != 60 {
+		t.Fatal(c.VerificationTTL, err)
+	}
+	if validMailbox("User <test@example.com>") {
+		t.Fatal("accepted a display name in the envelope address")
+	}
 }

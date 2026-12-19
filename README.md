@@ -452,10 +452,29 @@ go mod verify
 go vet -tags 'integration conformance' ./...
 go test -count=1 ./...
 scripts/databases.sh --mariadb --coverage
-go run scripts/mutation.go
+go test -tags mutation ./scripts
+go run -tags mutation ./scripts -report mutation-report.json
 ```
 
 The coverage command requires Docker and writes `coverage.out`. It runs every Go package with the race detector and the integration tag, including SQLite, PostgreSQL, MySQL and MariaDB. The final count combines hits for each block across test binaries. Any uncovered statement fails the check, even if `go tool cover` rounds the percentage to 100.0%. Run `go test -tags integration ./...` for a local pass without Docker, or `scripts/databases.sh` for the two server databases alone.
+
+### Mutation testing
+
+Run the complete module from its root with the existing Go toolchain.
+
+```sh
+go run scripts/mutation.go -report mutation-report.json
+# Recheck one file or location while working on a failure.
+go run scripts/mutation.go -match '^sessions\.go:63:' -jobs 2
+```
+
+The [runner](scripts/runner.go) discovers packages with `go list -tags integration ./...`. It instruments production Go files in a temporary build overlay, including packages exercised only through their callers. It changes one operator per test process. The [operators](scripts/instrument.go) reverse equality and logical operators, remove negation, move comparison boundaries and swap numeric addition and subtraction. Constant expressions and string concatenation stay intact. The runner leaves the checkout unchanged apart from an explicitly requested report.
+
+The baseline runs each top-level test and records which sites it reaches. Each mutant runs only the tests that reached its site, stopping at the first confirmed failure. The runner clears the three database server test URLs in those processes. The SQLite integration tests and dialect recorders run locally. Real server concurrency, browser and PHP conformance checks run separately.
+
+Every selected mutation counts toward the 100% threshold. A test failure after activating the mutation counts as a kill. After a batch times out or exits unexpectedly, the runner tries the affected tests individually. Only a confirmed test failure can turn that result into a kill. The report marks these retries with `Retried`. Survivors, uncovered sites and unresolved process failures or timeouts fail the check. A failed build, failed baseline or empty selection stops the run. The optional JSON report contains each location, operator change, status and the failing test when available. The **Go backend** workflow enforces the full 100% threshold on pushes, pull requests and manual runs. Its job summary lists the counts by outcome.
+
+### PHP parity
 
 [PHP test inventory and parity checks](PHP_TESTS.md) lists the reference suites and their closest Go tests.
 
@@ -514,4 +533,4 @@ The installed guard uses Laravel Go's stateless request authentication. Standalo
 
 The database script starts disposable MySQL 8.4 and PostgreSQL 17 containers on loopback. It tests the Laravel database cache adapter and real row locks with competing registration, login, refresh and revocation requests. CI also uses `--mariadb` to include MariaDB 11.4 with InnoDB snapshot isolation enabled. To exercise another MariaDB version, set `LUKK_TEST_MARIADB` to a fresh `mariadb://` database and run `go test -count=1 -race -tags integration -run '^TestDatabaseEngines$/^MARIADB$' .` directly. Never point these tests at populated databases.
 
-The workflow requires 100% statement coverage across the Go module. The 100% mutation threshold applies to `policy.go` only. The client and browser tests need the sibling checkout and run separately. The [PHP inventory](PHP_TESTS.md) maps 119 of 121 test files to related Go checks. Two files cover PHP tooling. This mapping tracks test subjects and cannot establish assertion-by-assertion equivalence. The Go package supports public UUIDs and ULIDs over numeric local keys and uses its own database schema. The offline importer accepts supported accounts and credentials from the host. It does not transfer active sessions. PHP model subclasses, PHP session rows, and PHP service-container bindings cannot be reused directly.
+The workflow requires 100% statement coverage across the Go module. The client and browser tests need the sibling checkout and run separately. The [PHP inventory](PHP_TESTS.md) maps 119 of 121 test files to related Go checks. Two files cover PHP tooling. This mapping tracks test subjects and cannot establish assertion-by-assertion equivalence. The Go package supports public UUIDs and ULIDs over numeric local keys and uses its own database schema. The offline importer accepts supported accounts and credentials from the host. It does not transfer active sessions. PHP model subclasses, PHP session rows, and PHP service-container bindings cannot be reused directly.

@@ -204,3 +204,100 @@ func TestAlgorithmPinning(t *testing.T) {
 		}
 	}
 }
+
+func TestNotificationURLs(t *testing.T) {
+	for _, link := range []string{"https://example.test?", "https://example.test?q=x", "https://example.test#key", "https://user@example.test", "https:///host", "http://example.test", "http://[::1]", "%zz", "https://example.test", "http://localhost:3000", "http://127.0.0.1:8000"} {
+		t.Run(link, func(t *testing.T) {
+			c := testConfig()
+			c.EmailVerification = true
+			c.AuthURL = link
+			c.URLKey = secret()
+			c.Notify = func(context.Context, string, string, string) error { return nil }
+			want := link == "https://example.test" || link == "http://localhost:3000" || link == "http://127.0.0.1:8000"
+			if _, err := configure(c); (err == nil) != want {
+				t.Errorf("accepted=%v, want %v: %v", err == nil, want, err)
+			}
+		})
+	}
+}
+
+func TestServerConfigEdges(t *testing.T) {
+	pool, err := Open(t.TempDir() + "/test.sqlite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if pool.Stats().MaxOpenConnections != 4 {
+		t.Fatal("unbounded SQLite pool")
+	}
+	c := testConfig()
+	c.AccessTTL, c.RefreshTTL, c.PasswordCost = 1, 1, maxPasswordCost
+	c.PasswordReset = true
+	if _, err := configure(c); err == nil || err.Error() != "notification handler required" {
+		t.Fatal("valid upper cost and minimum lifetimes must reach the notification check", err)
+	}
+	for name, change := range map[string]func(*Config){
+		"missing notification handler": func(c *Config) { c.EmailVerification = true; c.AuthURL = "https://example.test"; c.URLKey = secret() },
+		"missing origins":              func(c *Config) { c.RPID = "example.test" },
+		"missing RP":                   func(c *Config) { c.Origins = []string{"https://example.test"} },
+		"nil RSA":                      func(c *Config) { c.SigningKey = (*rsa.PrivateKey)(nil) },
+		"nil EC":                       func(c *Config) { c.SigningKey = (*ecdsa.PrivateKey)(nil) },
+		"missing RSA modulus":          func(c *Config) { c.SigningKey = &rsa.PrivateKey{} },
+		"missing EC scalar":            func(c *Config) { c.SigningKey = &ecdsa.PrivateKey{} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := testConfig()
+			change(&c)
+			if _, err := configure(c); err == nil {
+				t.Fatal("invalid configuration accepted")
+			} else if (name == "missing origins" || name == "missing RP") && err.Error() != "passkeys require RP ID and origins" {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestInheritedGuardRestrictions(t *testing.T) {
+	for _, base := range []bool{false, true} {
+		parent := Config{LowercaseIdentifiers: base, LocalSessionsOnly: base, DisableRoutes: base}
+		child := Config{Guard: "admin", LowercaseIdentifiers: !base, LocalSessionsOnly: !base, DisableRoutes: !base}
+		if err := child.inheritGuard(parent); err != nil || !child.LowercaseIdentifiers || !child.LocalSessionsOnly || !child.DisableRoutes {
+			t.Fatalf("lost guard policy: %v", err)
+		}
+	}
+}
+
+func TestGuardWindowBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		c    Config
+		want time.Duration
+	}{
+		{"default", Config{}, time.Second},
+		{"disabled", Config{NoResetTimebox: true}, 0},
+		{"override", Config{ResetTimebox: time.Millisecond}, time.Millisecond},
+		{"maximum lifetimes", Config{ResetThrottle: 315360000, PasskeyTTL: 315360000, ResetTTL: 315360000, ConfirmationTTL: 1}, time.Second},
+		{"optional features", Config{Guard: "001", DisablePasskeys: true, Limits: map[string]RateLimit{"login": {}}}, time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := tc.c
+			c.Audience = "public"
+			if err := c.defaults(); err != nil || c.ResetTimebox != tc.want {
+				t.Fatal(c.ResetTimebox, err)
+			}
+		})
+	}
+}
+
+func testConfig() Config {
+	return Config{Issuer: "test", Audience: "public", SigningKey: []byte(secret()), PasswordCost: 4, Registration: true, LoginTimebox: time.Millisecond, ResetTimebox: time.Millisecond}
+}
+
+func TestPasskeyLifetimeOverrides(t *testing.T) {
+	for _, c := range []Config{{PasskeyTTL: 315360001}, {PasskeyTTL: 1, ZeroPasskeyTTL: true}} {
+		c.Audience = "api"
+		if err := c.defaults(); err == nil || err.Error() != "invalid passkey challenge lifetime" {
+			t.Fatal(err)
+		}
+	}
+}

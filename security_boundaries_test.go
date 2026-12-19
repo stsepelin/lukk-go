@@ -179,3 +179,26 @@ func TestGuardOwnsSecretBuffers(t *testing.T) {
 		t.Fatal("shared encryption and verification secrets accepted")
 	}
 }
+
+func TestVerifierPublicKeyBoundaries(t *testing.T) {
+	t.Parallel()
+	modulus := new(big.Int).Lsh(big.NewInt(1), 2047)
+	for name, key := range map[string]*rsa.PublicKey{
+		"nil":              nil,
+		"missing modulus":  {E: 3},
+		"negative modulus": {N: new(big.Int).Neg(modulus), E: 3},
+		"short modulus":    {N: new(big.Int).Rsh(modulus, 1), E: 3},
+		"unit exponent":    {N: modulus, E: 1},
+		"even exponent":    {N: modulus, E: 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := publicMethod(key, "RS256"); err == nil {
+				t.Fatal("invalid public key accepted")
+			}
+		})
+	}
+	cfg := VerifierConfig{Issuer: "test", Audience: "api", Keys: map[string]any{"edge": &rsa.PublicKey{N: modulus, E: 3}}, Leeway: 300 * time.Second, Denylist: &sharedRevocations{}}
+	if _, err := NewVerifierWithConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+}

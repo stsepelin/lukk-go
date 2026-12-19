@@ -3,7 +3,6 @@ package lukk
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"go.laravel.com/db"
@@ -269,8 +268,8 @@ func pruneHostCredentials(ctx context.Context, host hostAccounts, credentials fu
 		for _, link := range links {
 			after = link.ID
 			// LIKE can fold case or treat underscores as wildcards.
-			subject, ok := strings.CutPrefix(link.ProviderKey, prefix)
-			if ok && safeSubject.MatchString(subject) {
+			subject, err := host.linkedSubject(link.ProviderKey)
+			if err == nil {
 				pending[subject] = link.ID
 				subjects = append(subjects, subject)
 			}
@@ -288,18 +287,19 @@ func pruneHostCredentials(ctx context.Context, host hostAccounts, credentials fu
 			}
 			delete(pending, subject)
 		}
-		if len(pending) > 0 {
-			var ids []int64
-			for _, subject := range subjects {
-				if id, missing := pending[subject]; missing {
-					ids = append(ids, id)
-				}
-			}
-			n, err := credentials().WhereIn("user_id", ids).Delete(ctx)
-			if err != nil {
-				return 0, err
-			}
-			total += n
+		if len(pending) == 0 {
+			continue
 		}
+		var ids []int64
+		for _, subject := range subjects {
+			if id, missing := pending[subject]; missing {
+				ids = append(ids, id)
+			}
+		}
+		n, err := credentials().WhereIn("user_id", ids).Delete(ctx)
+		if err != nil {
+			return 0, err
+		}
+		total += n
 	}
 }

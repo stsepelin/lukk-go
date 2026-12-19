@@ -260,3 +260,30 @@ func TestPasswordPersistenceRefusesStaleWrites(t *testing.T) {
 		})
 	}
 }
+
+func TestLaravelLoginCandidateEdges(t *testing.T) {
+	x, y := "ada", "ada"
+	if sameUsername(nil, &x) || sameUsername(&x, nil) || !sameUsername(&x, &y) {
+		t.Fatal("missing or equal usernames mishandled")
+	}
+	f := setup(t, nil)
+	ctx := f.db.Context(t.Context())
+	directory := LaravelUsers{Provider: &hostUsers{}}
+	if _, err := directory.lookup(ctx, "ada", func(context.Context, string) (*models.User, error) { return &models.User{}, nil }); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("zero ID accepted", err)
+	}
+	f.register(t)
+	tx, err := f.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	ctx = tx.Context(ctx)
+	if _, err := directory.lookup(ctx, "ada", func(ctx context.Context, _ string) (*models.User, error) {
+		u, err := directory.FindByID(ctx, 1)
+		u.Username = &x
+		return &u, err
+	}); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatal("stale username accepted", err)
+	}
+}

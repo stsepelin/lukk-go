@@ -78,7 +78,7 @@ func foldIdentifier(id string) string {
 			// Devanagari visarga is spacing, unlike a nonspacing accent.
 			out.WriteByte('H')
 		default:
-			if r < utf8.RuneSelf {
+			if utf8.RuneLen(r) == 1 {
 				out.WriteByte(byte(r))
 				continue
 			}

@@ -3,9 +3,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -155,13 +157,22 @@ func TestListenError(t *testing.T) {
 }
 
 func TestPeriodicPruneAndShutdown(t *testing.T) {
+	var logs bytes.Buffer
+	original := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(original) })
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	ticks := make(chan time.Time, 2)
-	ticks <- time.Now()
-	ticks <- time.Now()
 	calls := 0
 	srv := &http.Server{Addr: "127.0.0.1:0", Handler: http.NotFoundHandler()}
+	// Exercise pruning on a listening server. Preloading ticks could let the
+	// test cancel the context before the listener had even started.
+	srv.BaseContext = func(net.Listener) context.Context {
+		ticks <- time.Now()
+		ticks <- time.Now()
+		return ctx
+	}
 	err := serve(ctx, srv, ticks, func(c context.Context, days int) error {
 		calls++
 		if c != ctx || days != 30 {
@@ -173,6 +184,9 @@ func TestPeriodicPruneAndShutdown(t *testing.T) {
 		cancel()
 		return nil
 	})
+	if strings.Count(logs.String(), "prune failed:") != 1 || !strings.Contains(logs.String(), "prune failed: temporary failure") {
+		t.Fatal("incorrect prune diagnostics", logs.String())
+	}
 	if err != nil || calls != 2 || !errors.Is(ctx.Err(), context.Canceled) {
 		t.Fatal("pruning did not recover or server did not stop", calls, err)
 	}
@@ -208,8 +222,22 @@ func TestNamedResetBroker(t *testing.T) {
 	if _, err := d.Exec(ctx, "CREATE TABLE lukk_resets_taken (id INTEGER)"); err != nil {
 		t.Fatal(err)
 	}
+	// Release does not use reset storage. Only the migration can report the conflict.
+	os.Args = []string{"lukk", "lukk:release", "user@example.com", "--purpose=login"}
 	t.Setenv("LUKK_RESET_BROKER", "taken")
 	if err := run(); err == nil || !strings.Contains(err.Error(), "lukk_resets_taken") {
 		t.Fatal("broker migration collision", err)
+	}
+}
+
+func TestSQLiteDatabaseFallback(t *testing.T) {
+	path := standaloneCLI(t)
+	d, err := database()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
 	}
 }

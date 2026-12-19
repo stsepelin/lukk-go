@@ -93,7 +93,7 @@ func (DatabaseLockouts) Lock(ctx context.Context, key LockoutSubject, now int64)
 		}
 		query := "INSERT INTO lukk_identifier_locks(subject,attempts,last_failed) VALUES(?,0,?) ON CONFLICT(subject) DO NOTHING"
 		d := db.From(ctx)
-		if d.Dialect() == db.MySQL || d.Dialect() == db.MariaDB {
+		if mysqlDialect(d.Dialect()) {
 			query = "INSERT INTO lukk_identifier_locks(subject,attempts,last_failed) VALUES(?,0,?) ON DUPLICATE KEY UPDATE attempts=attempts"
 		}
 		if _, err := db.Exec(ctx, query, key.IdentifierDigest, now); err != nil {
@@ -131,7 +131,7 @@ func (DatabaseLockouts) StoreAttempt(ctx context.Context, key LockoutSubject, ro
 		return err
 	}
 	query := "INSERT INTO lukk_lockouts(user_id,purpose,attempts,first_failed,last_failed,locked) VALUES(?,?,?,?,?,?)"
-	if driver := db.From(ctx).Dialect(); driver == db.MySQL || driver == db.MariaDB {
+	if mysqlDialect(db.From(ctx).Dialect()) {
 		query += " ON DUPLICATE KEY UPDATE attempts=?,first_failed=?,last_failed=?,locked=?"
 	} else {
 		query += " ON CONFLICT(user_id,purpose) DO UPDATE SET attempts=?,first_failed=?,last_failed=?,locked=?"

@@ -4,3 +4,4 @@
 /lukk
 /coverage.out
 .DS_Store
+/mutation-report.json

@@ -133,3 +133,39 @@ func TestRejectTypedNilAdapters(t *testing.T) {
 		}
 	}
 }
+
+func TestInheritedFactorProviders(t *testing.T) {
+	parent := Config{TwoFactor: true, OTP: &TOTPProvider{}, RPID: "localhost", Origins: []string{"https://localhost"}, Ceremony: &incompleteCeremony{}}
+	for name, child := range map[string]Config{
+		"inherit":            {},
+		"RP override":        {RPID: "elsewhere"},
+		"origins override":   {Origins: []string{}},
+		"explicit providers": {Ceremony: &incompleteCeremony{}, OTP: incompleteOTP{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			child.Guard = "staff"
+			explicit := child.Ceremony
+			if err := child.inheritGuard(parent); err != nil {
+				t.Fatal(err)
+			}
+			if !child.TwoFactor || child.OTP == nil || (child.OTP == parent.OTP) != (name != "explicit providers") {
+				t.Fatal("incorrect OTP inheritance")
+			}
+			if name == "inherit" {
+				explicit = parent.Ceremony
+			}
+			if child.Ceremony != explicit || child.Origins == nil || (len(child.Origins) == 0) != (name == "origins override") {
+				t.Fatal("incorrect ceremony or origin inheritance")
+			}
+		})
+	}
+	for name, c := range map[string]Config{"origins": {Origins: parent.Origins}, "ceremony": {Ceremony: parent.Ceremony}, "RP": {RPID: parent.RPID}} {
+		t.Run("disabled "+name, func(t *testing.T) {
+			c.DisablePasskeys = true
+			c.Issuer, c.Audience, c.SigningKey = "test", "api", []byte(secret())
+			if _, err := configure(c); err == nil || err.Error() != "conflicting guard feature settings" {
+				t.Fatal(err)
+			}
+		})
+	}
+}

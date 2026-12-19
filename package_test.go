@@ -26,9 +26,6 @@ import (
 	"go.laravel.com/web"
 )
 
-func testConfig() Config {
-	return Config{Issuer: "test", Audience: "public", SigningKey: []byte(secret()), PasswordCost: 4, Registration: true, LoginTimebox: time.Millisecond, ResetTimebox: time.Millisecond}
-}
 func TestLaravelPackage(t *testing.T) {
 	c := testConfig()
 	c.LockoutAttempts = 1

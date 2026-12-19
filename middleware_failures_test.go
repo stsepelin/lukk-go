@@ -3,8 +3,11 @@
 package lukk
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -97,6 +100,10 @@ func TestMiddlewareMissingAndMismatchedIdentity(t *testing.T) {
 }
 
 func TestListenerFailureBoundaries(t *testing.T) {
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
 	c := testConfig()
 	cfg := laraveltest.Config()
 	cfg.Database.URL = "sqlite::memory:"
@@ -115,7 +122,19 @@ func TestListenerFailureBoundaries(t *testing.T) {
 	client.GetJSON("/api/bad").AssertStatus(500)
 	pair := client.PostJSON("/auth/register", creds()).AssertOK().JSON[TokenPair]()
 	ctx := client.Context()
+	if IsMultiGuard(ctx) {
+		t.Fatal("one configured guard reported as multiple")
+	}
 	s := From(ctx)
+	logs.Reset()
+	s.dispatchAuth(ctx, auth.Registered[Principal]{})
+	q := request{Server: s, events: []Event{{Kind: AccountLocked}}}
+	q.flush(ctx)
+	for _, msg := range []string{"Laravel authentication listener failed", "Lukk event listener failed"} {
+		if !strings.Contains(logs.String(), msg) {
+			t.Errorf("missing listener diagnostic %q", msg)
+		}
+	}
 	if err := s.DeleteAccount(ctx, "1"); !errors.Is(err, failure) {
 		t.Fatal("before-delete listener failure lost", err)
 	}
@@ -125,9 +144,6 @@ func TestListenerFailureBoundaries(t *testing.T) {
 	if _, err := s.RotateRefreshToken(ctx, pair.RefreshToken); !errors.Is(err, ErrInvalidRefreshToken) {
 		t.Fatal("failed deletion restored refresh", err)
 	}
-	s.dispatchAuth(ctx, auth.Registered[Principal]{})
-	q := request{Server: s, events: []Event{{Kind: AccountLocked}}}
-	q.flush(ctx)
 	if _, err := s.cfg.Users.FindByID(s.db.Context(ctx), 1); err != nil {
 		t.Fatal("failed deletion lost user", err)
 	}
@@ -153,7 +169,10 @@ func TestGuardlessAndForeignMiddleware(t *testing.T) {
 	for _, path := range []string{"/bare", "/proof", "/email"} {
 		f.call(t, 401, "GET", path, nil, "", "")
 	}
-	f.call(t, 403, "GET", "/foreign", nil, "", "")
+	res := f.call(t, 403, "GET", "/foreign", nil, "", "")
+	if res["message"] != "This action requires a token with the ability to perform it." {
+		t.Fatal(res)
+	}
 }
 
 func TestGatesUseOriginalBearerGrant(t *testing.T) {
@@ -232,4 +251,46 @@ func TestPinnedCredentialChangesRequireBoundProof(t *testing.T) {
 		f.call(t, 403, "GET", path, nil, pair.AccessToken, "")
 	}
 	f.call(t, 403, "POST", "/auth/confirm-password", creds(), pair.AccessToken, "")
+}
+
+func TestAssumedAndVerifiedPrincipalReplacement(t *testing.T) {
+	t.Parallel()
+	req := web.NewRequest(httptest.NewRequest("GET", "/", nil))
+	assumed := ActingAs(req, Principal{ID: 1})
+	res := RequireVerifiedEmail().Handle(assumed, func(*web.Request) *web.Response { return web.NoContent() })
+	if res.Status != 409 {
+		t.Fatal("unverified principal allowed", res.Status)
+	}
+	next := ActingAs(assumed, Principal{ID: 2})
+	if p := requestPrincipal(next); p == nil || p.ID != 2 {
+		t.Fatal("assumed principal not replaced")
+	}
+	verified := req.WithContext(auth.WithUser(req, &Principal{ID: 3, verifiedClaims: &claims{}}))
+	if ActingAs(verified, Principal{ID: 2}) != verified {
+		t.Fatal("verified bearer displaced")
+	}
+}
+
+func TestPublicBearerAndEmailResponseSelection(t *testing.T) {
+	t.Parallel()
+	f := setup(t, nil)
+	req := web.NewRequest(httptest.NewRequest("POST", "/auth/login", nil))
+	req.Header.Set("Authorization", "Bearer unrelated")
+	res := f.handle(public, false, "login", func(*request) (*web.Response, error) { return unauthenticated(), nil })(req)
+	if res.Status != 401 || res.Header.Get("WWW-Authenticate") != "Bearer" {
+		t.Fatal("unrelated bearer rejected", res.Status, res.Header)
+	}
+	calls := 0
+	f.cfg.Responses.EmailVerification = func(*web.Request) *web.Response { calls++; return web.NoContent() }
+	q := request{Server: f.Server, r: req}
+	q.finishResponse("email", web.NoContent())
+	req.Method = "GET"
+	q.finishResponse("other", web.NoContent())
+	if calls != 0 {
+		t.Fatal("wrong verification operation")
+	}
+	q.finishResponse("email", web.NoContent())
+	if calls != 1 {
+		t.Fatal("verification response skipped")
+	}
 }
