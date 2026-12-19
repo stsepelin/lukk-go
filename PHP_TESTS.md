@@ -1,6 +1,6 @@
 # PHP test comparison
 
-Pest lists 2,136 cases across 121 files, including expanded datasets. The table maps each file to a Go test covering the same subject, or marks it PHP-specific. A link is a starting point for review. It does not imply that every assertion in that file has been ported.
+Pest lists 2,147 cases across 123 files, including expanded datasets. The table maps each file to a Go test covering the same subject, or marks it PHP-specific. A link is a starting point for review. It does not imply that every assertion in that file has been ported.
 
 ## What the case report measures
 
@@ -8,9 +8,9 @@ Pest lists 2,136 cases across 121 files, including expanded datasets. The table 
 
 The comparison executes the original PHP assertions. [The observer](testdata/observe-cases.php) wraps selected calls in a temporary testbench. [The Go replay](php_cases_test.go) checks the results for those same inputs. Validation uses the original form payloads, configured identifier and uniqueness preconditions. For invalid UTF-8 identifiers, the observer transports the original bytes as Base64 and skips its own uniqueness query. Go restores the bytes before validating the request. [The guard replay](php_guard_cases_test.go) uses two host providers with colliding IDs and compares account survival, exported data, credential lookup, deletion and duplicate handling. Observing a helper in an endpoint test establishes the helper result only. It does not prove that the entire endpoint or each assertion is identical.
 
-The current run matched **23,759 observations from 2,105 of 2,136 cases**. Pest executed 7,264 assertions during the replay. A case may invoke several compared operations, or invoke the same one repeatedly. An observation can also compare a public outcome across different representations. For example, PHP shields stack parameters and Go checks credential disclosure in errors, formatting and structured logs.
+The current run matched **23,874 observations from 2,115 of 2,147 cases**. Pest executed 7,320 assertions during the replay. A case may invoke several compared operations, or invoke the same one repeatedly. An observation can also compare a public outcome across different representations. For example, PHP shields stack parameters and Go checks credential disclosure in errors, formatting and structured logs.
 
-The [runtime checks](php_runtime_cases_test.go) account for the other 31 cases separately. All run in Pest. The replay runs the corresponding Go tests for 14 cases involving schema probes, guard configuration and disabled routes. The other 17 cover PHP tooling and framework facilities only. These include seven PHPUnit mutation-filter cases, two Composer checks, six Artisan publishing checks, the cached configuration merge and a PHP source scan. The report rejects a new gap, a duplicate, a stale entry or a missing native test even during `--update`. The two groups are excluded from the direct comparison count. Standalone Go CI runs `TestRecordedCaseInventory` against the saved report, including the native checks. Live replay requires the sibling PHP checkout.
+The [runtime checks](php_runtime_cases_test.go) account for the other 32 cases separately. All run in Pest. The replay runs the corresponding Go tests for 14 cases involving schema probes, guard configuration and disabled routes. The other 18 cover PHP tooling and framework facilities only. These include seven PHPUnit mutation-filter cases, two Composer checks, six Artisan publishing checks, the cached configuration merge, a PHP source scan and the package class extensibility check. The report rejects a new gap, a duplicate, a stale entry or a missing native test even during `--update`. The two groups are excluded from the direct comparison count. Standalone Go CI runs `TestRecordedCaseInventory` against the saved report, including the native checks. Live replay requires the sibling PHP checkout.
 
 | Area | Cases with at least one comparison | What the replay checks |
 | --- | ---: | --- |
@@ -28,6 +28,8 @@ The [runtime checks](php_runtime_cases_test.go) account for the other 31 cases s
 The PHP replay works on temporary copies. Registration races use two separate databases on one disposable PostgreSQL server. The [Go tests](registration_test.go) also check the caller’s final write and commit or rollback on MySQL and PostgreSQL. It uses synthetic inputs and compares credential properties without saving private keys, authenticators or issued tokens in the case report. Two fixtures can reach the same committed counter or rejection through different database locking or library exception paths. The replay compares the recorded outcomes.
 
 ## Runtime differences
+
+- PHP checks Laravel cache broker invalidation without a SQL reset table. Go uses its configured reset repository. Replay observes shared operations within these cases. Laravel cache semantics, log serialization and the PHP class extensibility check stay in Pest.
 
 - A Go database user has a positive local ID. `SubjectUsers` can bind public strings such as `"0"` or `"-5"` to that ID. A malformed negative integer is rejected before a lookup.
 - The standalone CLI loads one active signing key and optionally a matching public key. Go applications can use `Config.SetPublicKeys` for named PEM sources or `Config.Previous` for parsed verification keys.
@@ -100,7 +102,7 @@ The [Go ceremony tests](passkeys_test.go) exercise the same outcomes using an in
 | `Unit/AmrClaimTest.php`, `Unit/SessionAuthenticationTest.php` | [Method limits and record decoding](session_authentication_test.go) and [repository rotation](sessions_test.go) cover malformed records, old lists, time zero, missing sign-in time, step-up and export. The [live PHP comparison](session_authentication_conformance_test.go) checks the encoded results byte for byte. |
 | `Unit/VerifiedTokenTest.php`, `Isolated/MultiGuardAbilitiesTest.php` | [Verified tokens](verified_token_test.go) cover per-request lookup, active guard selection, ambiguous grants, model identity, database isolation and independent snapshots. |
 
-Two files are specific to PHP tooling. `Unit/OptionalDependencyTest.php` checks Composer suggestions at runtime. Go resolves imports at build time and uses `go mod verify` for module integrity. `Unit/MutationFilterTest.php` checks Pest's filtering expressions. The [Go mutation runner](scripts/runner.go) uses the Go syntax tree.
+Three files are specific to PHP tooling or language conventions. `Unit/ClassExtensibilityTest.php` enforces PHP class extensibility. Go uses interfaces for extension. `Unit/OptionalDependencyTest.php` checks Composer suggestions at runtime. Go resolves imports at build time and uses `go mod verify` for module integrity. `Unit/MutationFilterTest.php` checks Pest's filtering expressions. The [Go mutation runner](scripts/runner.go) uses the Go syntax tree.
 
 ## Reproducing the comparison
 
@@ -122,6 +124,7 @@ Run `vendor/bin/pest --list-tests --colors=never` in the sibling PHP package to 
 | `Feature/AuthEndpointsTest.php` | 42 | [TestPHPBehavior](differential_test.go) |
 | `Feature/AuthenticatorEventsTest.php` | 8 | [TestLaravelGuardAndLoginLifecycle](authentication_test.go) |
 | `Feature/BcryptLengthTest.php` | 32 | [TestPasswordLengthAsStored](security_test.go) |
+| `Feature/CachePasswordBrokerTest.php` | 8 | [TestResetStore](reset_repository_test.go) |
 | `Feature/ChangePasswordTest.php` | 33 | [TestPasswordActions](step_up_test.go) |
 | `Feature/ConfigDegradationTest.php` | 94 | [TestInvalidConfig](config_test.go) |
 | `Feature/ConfirmationTest.php` | 25 | [TestSessionBoundConfirmationAndClaim](routes_test.go) |
@@ -137,7 +140,7 @@ Run `vendor/bin/pest --list-tests --colors=never` in the sibling PHP package to 
 | `Feature/JwksTest.php` | 10 | [TestPublicVerifierAlgorithms](issuer_test.go) |
 | `Feature/LockoutTest.php` | 54 | [TestLockoutContract](security_test.go) |
 | `Feature/LoginSpellingTest.php` | 8 | [TestLoginSpelling](login_spelling_test.go) |
-| `Feature/LoginTest.php` | 64 | [TestAuthenticationActions](authentication_test.go) |
+| `Feature/LoginTest.php` | 66 | [TestAuthenticationActions](authentication_test.go) |
 | `Feature/LogoutTest.php` | 63 | [TestLogoutReuse](throttle_test.go) |
 | `Feature/ModelConnectionTest.php` | 8 | [TestGuardConnectionMaintenance](package_test.go) |
 | `Feature/MultiGuardConfigTest.php` | 8 | [TestGuardSettings](package_test.go) |
@@ -184,6 +187,7 @@ Run `vendor/bin/pest --list-tests --colors=never` in the sibling PHP package to 
 | `Unit/CacheStoreGuardTest.php` | 4 | [TestCacheDenylistConfiguration](cache_denylist_test.go) |
 | `Unit/ChallengeTokenTest.php` | 35 | [TestSessionBoundConfirmationAndClaim](routes_test.go) |
 | `Unit/ChallengeTwoFactorTest.php` | 3 | [TestVerifyFactorWithoutMinting](enrollment_test.go) |
+| `Unit/ClassExtensibilityTest.php` | 1 | PHP-specific |
 | `Unit/ConfigMergeTest.php` | 3 | [TestGuardKeyInheritance](guard_parity_test.go) |
 | `Unit/DatabaseLockoutRepositoryTest.php` | 32 | [TestDatabaseLockoutParity](lockout_parity_test.go) |
 | `Unit/DatabaseRefreshTokenRepositoryTest.php` | 12 | [TestRotationCannotOverwritePreviousTimestamp](rotation_test.go) |

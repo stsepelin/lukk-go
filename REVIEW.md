@@ -56,7 +56,17 @@ Both key generators now default to RSA-3072 for new RS256 keys. They also suppor
 
 Follow [NIST’s migration priorities](https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security). Use [patched Go toolchains](https://go.dev/blog/go-256ecc-pqc) and verify hybrid TLS negotiation at the actual termination points, including proxies. Keep passkeys enabled per [FIDO guidance](https://fidoalliance.org/why-passkeys-remain-essential-as-cryptography-evolves/). The [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964.html) adapters use Go crypto/mldsa and PHP OpenSSL. Verification pins the parameter set and publishes AKP public keys. Test per-hop header capacity before a switch. Nuxt seals the entire session before splitting it into up to six cookies.
 
+## Follow-up security review
+
+- The standalone server now uses a [15-character minimum and optional offline blocklist](cmd/lukk/password_policy.go). [Action tests](cmd/lukk/password_policy_integration_test.go) cover normalization, registration, reset, change and existing credentials. Hosted applications still configure their own password rules.
+- For AI integrations, the service executing the action must enforce the grant, tenant and object policy. [Pinned-ability gates](middleware.go#L83) permit ordinary unpinned sessions by design. Require an authenticated integration identity and explicit abilities on automation-only routes. Keep bearer credentials outside the model. Obtain independent, single-use authorization for sensitive actions and bind it to the caller, action and exact target. See [OWASP agent controls](https://cheatsheetseries.owasp.org/cheatsheets/AI_Agent_Security_Cheat_Sheet.html).
+- [NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final) separates key establishment and signature migration. [TLS tests](cmd/lukk/tls_test.go#L70) exercise TLS 1.3 handshakes and resumption, including rejection of classical-only peers in required-hybrid mode. [PHP token tests](tokens_conformance_test.go#L21) cover all three ML-DSA parameter sets. Host infrastructure, key custody and downstream verifier support still require deployment testing.
+
+The follow-up passed race checks on all four engines, with 6,584 of 6,584 statements covered. All 3,246 Go mutations were detected. [PHP replay](PHP_TESTS.md) compared 23,874 observations from 2,115 of 2,147 cases. The client passed all 15 configurations and all 54 Chrome checks across the four browser modes.
+
 ## Verification
+
+The following table records the original review before the follow-up.
 
 | Check | Local result |
 | --- | --- |

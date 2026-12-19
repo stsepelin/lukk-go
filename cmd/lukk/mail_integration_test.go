@@ -164,7 +164,7 @@ func TestVerificationLinkFromStandaloneMail(t *testing.T) {
 		t.Helper()
 		var body io.Reader
 		if method == "POST" {
-			body = strings.NewReader(`{"name":"User","email":"user@example.com","password":"password","password_confirmation":"password"}`)
+			body = strings.NewReader(`{"name":"User","email":"user@example.com","password":"a longer test password","password_confirmation":"a longer test password"}`)
 		}
 		request := httptest.NewRequest(method, path, body)
 		request.Header.Set("Accept", "application/json")

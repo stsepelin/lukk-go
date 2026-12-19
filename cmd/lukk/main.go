@@ -241,7 +241,11 @@ func configuration() (lukk.Config, error) {
 			c.Origins = append(c.Origins, strings.TrimSpace(origin))
 		}
 	}
-	var err error
+	policy, err := loadPasswordPolicy(os.Getenv("LUKK_PASSWORD_BLOCKLIST_FILE"))
+	if err != nil {
+		return c, err
+	}
+	c.PasswordPolicy = policy
 	if key := os.Getenv("LUKK_ENCRYPTION_KEY"); key != "" {
 		c.EncryptionKey, err = base64.StdEncoding.DecodeString(key)
 		if err != nil {

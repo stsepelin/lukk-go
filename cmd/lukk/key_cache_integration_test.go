@@ -68,7 +68,7 @@ func TestConfiguredSigningKeysSurviveUnmount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := s.Register(ctx, "client", lukk.Registration{Name: "Ada", Email: "ada@example.test", Password: "password", PasswordConfirmation: "password"})
+	result, err := s.Register(ctx, "client", lukk.Registration{Name: "Ada", Email: "ada@example.test", Password: "a longer test password", PasswordConfirmation: "a longer test password"})
 	if err != nil || result.Pair == nil {
 		t.Fatal("registration", err)
 	}

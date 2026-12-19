@@ -2,6 +2,16 @@
 
 A Laravel Go backend for the existing Lukk Nuxt and TypeScript clients. This independent module provides a reusable package and a loopback API executable. The client contract is exercised against the sibling `lukk-js` checkout.
 
+## Install v0.1.0
+
+For a Laravel Go application, add the module at the matching tag once it is published.
+
+```sh
+go get github.com/stsepelin/lukk-go@v0.1.0
+```
+
+For the standalone executable, run `go install github.com/stsepelin/lukk-go/cmd/lukk@v0.1.0` or follow the source checkout instructions below. Read the [release notes](CHANGELOG.md) for client compatibility and migration guidance.
+
 ## Run locally
 
 Requires Go 1.27 or newer. Use Go 1.27.5 or a newer patched toolchain for the [updated TLS defaults](https://go.dev/blog/go-256ecc-pqc). From this directory, start a development instance with registration enabled.
@@ -14,7 +24,7 @@ go run ./cmd/lukk
 
 The server listens on `127.0.0.1:8000`, exposes `GET /up`, mounts the auth API at `/auth`, and serves the authenticated user at `/user`. It creates `lukk.sqlite` in the working directory. Choose another port with `LUKK_PORT` and another database with `LUKK_DB`. Set `LUKK_ISSUER` and `LUKK_AUDIENCE` to stable, distinct values per deployment. The local defaults are both `http://127.0.0.1:8000`.
 
-There are no seeded users or test helpers in the executable. Register with `POST /auth/register` using JSON fields `name`, `email`, `password` and `password_confirmation`. Passwords must contain at least eight characters after NFKC normalization. The input is capped at 255 characters. Standalone servers default to Argon2id for new passwords. Bcrypt deployments also require the normalized value to fit in 72 bytes. See [password hashing](#password-hashing) before upgrading. A legacy password matching only its first 72 bytes requires a reset. Set `LUKK_USERNAME` or `Config.Identifier` to the request field used for login, such as `username` or `employee_id`. Use a plain ASCII field name without the word `password`. The built-in provider maps every non-email field to the existing username column. In that mode, registration requires an email when verification or password reset is enabled.
+There are no seeded users or test helpers in the executable. Register with `POST /auth/register` using JSON fields `name`, `email`, `password` and `password_confirmation`. The standalone command requires at least 15 characters after NFKC normalization for new passwords. The input is capped at 255 characters. Standalone servers default to Argon2id for new passwords. Bcrypt deployments also require the normalized value to fit in 72 bytes. See [password hashing](#password-hashing) before upgrading. A legacy password matching only its first 72 bytes requires a reset. Set `LUKK_USERNAME` or `Config.Identifier` to the request field used for login, such as `username` or `employee_id`. Use a plain ASCII field name without the word `password`. The built-in provider maps every non-email field to the existing username column. In that mode, registration requires an email when verification or password reset is enabled.
 
 Registration and login trim identifiers and preserve their case. The user provider and database collation determine whether lookups are case-sensitive. The built-in tables use case-sensitive comparisons. Set `LUKK_LOWERCASE_IDENTIFIERS=true` or `Config.LowercaseIdentifiers` for installations that previously stored lowercase identifiers. Rate limits and lockouts continue to group case variants.
 
@@ -145,7 +155,11 @@ An invalid ability error quotes only the offending name, escaped and limited to 
 
 When using multiple guards, put `lukk.UseGuard("staff")` before `auth.Via(lukk.Authenticate)` on a host route. The selector only chooses the guard. Authentication still runs through Laravel. Package routes and `Server.Protect` select their own guard automatically, so `lukk.From(req)` sees that guard in hooks and response renderers. Outside a request, `ctx, err := lukk.WithGuard(parent, "staff")` scopes the selection to a derived context. Handle an unknown guard as an error. An empty name selects the application default and the parent context remains unchanged.
 
-Registration, password changes and resets apply Laravel Go's `laravel.Options.Password` to the NFKC-normalized password. Pass the application context to direct actions so `rule.Password` can resolve your policy. The default minimum is eight characters. For production single-factor accounts set a minimum of 15, for example `Config.PasswordPolicy` with `rule.Password.Min(15)`, and add a blocklist for common, expected and compromised passwords. [NIST SP 800-63B-4 §3.1.1.2](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver) recommends NFC. Both Lukk backends retain NFKC for compatibility. The 72-byte bcrypt ceiling can also restrict long Unicode passwords. A replacement `Hooks.RegistrationRules` policy owns registration validation. Existing passwords can still be checked after a policy change.
+Registration, password changes and resets apply Laravel Go's `laravel.Options.Password` to the NFKC-normalized password. Pass the application context to direct actions so `rule.Password` can resolve your policy. Hosted applications inherit the framework minimum of eight characters unless they configure a policy. For production single-factor accounts set a minimum of 15, for example `Config.PasswordPolicy` with `rule.Password.Min(15)`, and add a blocklist for common, expected and compromised passwords. [NIST SP 800-63B-4 §3.1.1.2](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver) recommends NFC. Both Lukk backends retain NFKC for compatibility. The 72-byte bcrypt ceiling can also restrict long Unicode passwords. A replacement `Hooks.RegistrationRules` policy owns registration validation. Existing passwords can still be checked after a policy change.
+
+**Standalone upgrade.** Version 0.1.0 of `cmd/lukk` raises the minimum for new passwords from 8 to 15 Unicode code points after normalization. Update validation hints in your clients. Registration, changes and resets apply the same rule. Existing passwords remain usable for sign-in and confirmation. Installing the library in a Laravel Go application leaves the host policy in control.
+
+Set `LUKK_PASSWORD_BLOCKLIST_FILE` to a trusted local UTF-8 file of common, compromised and service-specific values. Put one complete value per line, without a header or comments. Spaces and case matter. Empty lines are skipped. The server indexes the NFKC-normalized entries in memory at startup and compares entire candidate passwords locally. Keep the list sized for the server's memory budget, refresh it regularly and restart to apply changes. A missing, empty, unreadable or malformed configured list stops startup. Leaving the variable unset applies the length rule alone. Use a maintained blocklist when deploying password authentication.
 
 ### Password hashing
 
@@ -533,4 +547,4 @@ The installed guard uses Laravel Go's stateless request authentication. Standalo
 
 The database script starts disposable MySQL 8.4 and PostgreSQL 17 containers on loopback. It tests the Laravel database cache adapter and real row locks with competing registration, login, refresh and revocation requests. CI also uses `--mariadb` to include MariaDB 11.4 with InnoDB snapshot isolation enabled. To exercise another MariaDB version, set `LUKK_TEST_MARIADB` to a fresh `mariadb://` database and run `go test -count=1 -race -tags integration -run '^TestDatabaseEngines$/^MARIADB$' .` directly. Never point these tests at populated databases.
 
-The workflow requires 100% statement coverage across the Go module. The client and browser tests need the sibling checkout and run separately. The [PHP inventory](PHP_TESTS.md) maps 119 of 121 test files to related Go checks. Two files cover PHP tooling. This mapping tracks test subjects and cannot establish assertion-by-assertion equivalence. The Go package supports public UUIDs and ULIDs over numeric local keys and uses its own database schema. The offline importer accepts supported accounts and credentials from the host. It does not transfer active sessions. PHP model subclasses, PHP session rows, and PHP service-container bindings cannot be reused directly.
+The workflow requires 100% statement coverage across the Go module. The client and browser tests need the sibling checkout and run separately. The [PHP inventory](PHP_TESTS.md) maps 120 of 123 test files to related Go checks. Three files cover PHP tooling or language conventions. This mapping tracks test subjects and cannot establish assertion-by-assertion equivalence. The Go package supports public UUIDs and ULIDs over numeric local keys and uses its own database schema. The offline importer accepts supported accounts and credentials from the host. It does not transfer active sessions. PHP model subclasses, PHP session rows, and PHP service-container bindings cannot be reused directly.
