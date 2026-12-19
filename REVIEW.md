@@ -86,7 +86,7 @@ The following table records the original review before the follow-up.
 
 The previous full Go run left 151 of 3,264 mutations undetected. New tests caught 98 on unchanged lines. The other 53 were on lines refactored to share checks or simplify conditions, including credential rechecks, recovery ownership and transaction retries. The same mutation operators and 100% threshold apply to the revised code.
 
-See [verification instructions](README.md#verification) to repeat the checks.
+See [verification instructions](TESTING.md#verification) to repeat the checks.
 
 ## Operational limits
 

@@ -12,8 +12,8 @@ Initial release of the Laravel Go backend for Lukk. The module path is `github.c
 
 ### Rollout
 
-1. Use Go 1.27.5 or a newer patched toolchain and Laravel Go v0.4.0. Follow the [setup guide](README.md#run-locally). Registration is opt-in. The standalone listener uses HTTP on loopback unless configured with a certificate and private key.
-2. Run the package migrations on the intended database. If you ran an untagged checkout, back up the database, review the [migration history](README.md#upgrading-an-existing-go-installation) and test the upgrade on a copy. PHP and Go have separate schemas. Changing the API endpoint does not migrate accounts or active sessions.
+1. Use Go 1.27.5 or a newer patched toolchain and Laravel Go v0.4.0. Follow the [setup guide](GUIDE.md#run-locally). Registration is opt-in. The standalone listener uses HTTP on loopback unless configured with a certificate and private key.
+2. Run the package migrations on the intended database. If you ran an untagged checkout, back up the database, review the [migration history](UPGRADE.md#upgrading-an-existing-go-installation) and test the upgrade on a copy. PHP and Go have separate schemas. Changing the API endpoint does not migrate accounts or active sessions.
 3. The standalone server uses Argon2id by default unless a driver or bcrypt cost selects another policy. New passwords require 15 code points after normalization. Configure `LUKK_PASSWORD_BLOCKLIST_FILE` for local blocklist checks. Existing credentials remain usable. Embedded applications set their own policy.
 4. Use `lukk-core` and `lukk-nuxt` 0.13.0 together. For ML-DSA, update verifiers and all BFF instances first. Test combined session and confirmation headers through every proxy. Keep the prior signing configuration until the coordinated switch.
 
